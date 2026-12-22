@@ -1,6 +1,5 @@
 #include "BitStream.h"
 #include "MallocProbe.h"
-#include "RakAssert.h"
 #include "RakMemoryOverride.h"
 #include "StringCompressorScope.h"
 
@@ -26,40 +25,6 @@ its range ends; the asserts in the writers bound how far outside a test may go.
 using namespace RakNet;
 
 namespace {
-
-/// Counts rakMalloc_Ex calls while in scope. Global, so only for a case that runs no Peer.
-class CountedMalloc
-{
-public:
-    CountedMalloc()
-    {
-        RakAssert( s_previous == nullptr );
-        s_calls = 0;
-        s_previous = GetMalloc_Ex();
-        SetMalloc_Ex( &Count );
-    }
-
-    ~CountedMalloc()
-    {
-        SetMalloc_Ex( s_previous );
-        s_previous = nullptr;
-    }
-
-    CountedMalloc( const CountedMalloc& ) = delete;
-    CountedMalloc& operator=( const CountedMalloc& ) = delete;
-
-    static int Calls() { return s_calls; }
-
-private:
-    static void* Count( size_t size, const char* file, unsigned int line )
-    {
-        ++s_calls;
-        return s_previous( size, file, line );
-    }
-
-    static inline void* ( *s_previous )( size_t, const char*, unsigned int ) = nullptr;
-    static inline int s_calls = 0;
-};
 
 std::vector<int> Bytes( const BitStream& bs )
 {
@@ -307,9 +272,9 @@ TEMPLATE_TEST_CASE( "ReadAlignedBytesSafeAlloc returns no buffer when the read f
     bool read;
     int allocations;
     {
-        CountedMalloc counted;
+        MallocProbe probe;
         read = bs.ReadAlignedBytesSafeAlloc( &buffer, length, 200 );
-        allocations = CountedMalloc::Calls();
+        allocations = MallocProbe::Calls();
     }
 
     CHECK_FALSE( read );

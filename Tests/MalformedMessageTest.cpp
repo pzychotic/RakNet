@@ -1,7 +1,7 @@
+#include "MallocProbe.h"
 #include "ReliabilityLayerHarness.h"
 
 #include "MTUSize.h"
-#include "RakMemoryOverride.h"
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -52,18 +52,6 @@ void CheckDropped( const WireMessage& malformed, unsigned int missingBytes = 0 )
     CHECK( layer.ReceiveBits() == 8 );
 }
 
-void* ( *previousMalloc )( size_t, const char*, unsigned int ) = nullptr;
-size_t largestAllocation = 0;
-
-void* RecordLargest( size_t size, const char* file, unsigned int line )
-{
-    if( size > largestAllocation )
-    {
-        largestAllocation = size;
-    }
-    return previousMalloc( size, file, line );
-}
-
 } // namespace
 
 TEST_CASE( "A message of zero length is dropped", "[network][malformed]" )
@@ -108,13 +96,11 @@ TEST_CASE( "A message claiming 8 KiB is dropped without allocating for it", "[ne
     BitStream datagram;
     WriteCutDatagram( datagram, 0, message, 8190 );
 
-    // The hook is global and not thread-safe, but no RakNet thread runs here.
-    previousMalloc = GetMalloc_Ex();
-    largestAllocation = 0;
-    SetMalloc_Ex( &RecordLargest );
-    CHECK( layer.Deliver( datagram ) );
-    SetMalloc_Ex( previousMalloc );
-    CHECK( largestAllocation < MAXIMUM_MTU_SIZE );
+    {
+        MallocProbe probe;
+        CHECK( layer.Deliver( datagram ) );
+    }
+    CHECK( MallocProbe::Largest() < MAXIMUM_MTU_SIZE );
 
     CheckDropped( message, 8190 );
 }

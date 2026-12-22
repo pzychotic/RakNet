@@ -52,11 +52,20 @@ constexpr TimeMS kUpdateCycleBudgetMs = 60000;
 // Outlasts the watchdog, so a slow cycle doesn't time the connection out.
 constexpr TimeMS kConnectionTimeoutMs = 2 * kUpdateCycleBudgetMs;
 
-int MessagesAwaitingAck( LayerUnderTest& layer )
+// The datagram history holds the last kHistoryLength datagrams sent. The cases that fill it
+// send datagram numbers 0 to kLast, so it holds kOldest to kLast.
+constexpr uint32_t kHistoryLength = DATAGRAM_MESSAGE_ID_ARRAY_LENGTH + 1;
+constexpr uint32_t kOldest = 10;
+constexpr uint32_t kLast = kOldest + kHistoryLength - 1;
+
+// The figures the cases read are messagesInResendBuffer and bytesInResendBuffer, the reliable
+// messages not acked yet, and runningTotal[USER_MESSAGE_BYTES_RESENT]. In the byte counts,
+// messages whose sizes are different powers of two show one bit each.
+RakNetStatistics Statistics( LayerUnderTest& layer )
 {
     RakNetStatistics statistics;
     layer.Layer().GetStatistics( &statistics );
-    return (int)statistics.messagesInResendBuffer;
+    return statistics;
 }
 
 // Sends one RELIABLE message in a datagram of its own. The first gets datagram number 0.
@@ -88,23 +97,6 @@ void SendInOwnDatagram( LayerUnderTest& layer, PacketReliability reliability, in
     std::vector<char> data( (size_t)bytes, 'A' );
     REQUIRE( layer.Layer().Send( data.data(), BytesToBits( bytes ), HIGH_PRIORITY, reliability, 0, true, kMTUSize, RakNet::GetTimeUS(), receipt ) );
     layer.Tick( 1 );
-}
-
-// The total size of the reliable messages not acked yet. Messages whose sizes are different
-// powers of two show here one bit each.
-uint64_t BytesAwaitingAck( LayerUnderTest& layer )
-{
-    RakNetStatistics statistics;
-    layer.Layer().GetStatistics( &statistics );
-    return statistics.bytesInResendBuffer;
-}
-
-// The total size of the messages resent so far.
-uint64_t BytesResent( LayerUnderTest& layer )
-{
-    RakNetStatistics statistics;
-    layer.Layer().GetStatistics( &statistics );
-    return statistics.runningTotal[USER_MESSAGE_BYTES_RESENT];
 }
 
 // A receipt as the user receives it: the message id, then the receipt number.
@@ -204,20 +196,20 @@ TEST_CASE( "A NAK of every datagram number does not hold up the update cycle", "
 TEST_CASE( "An ACK range ending at the top datagram number acks the datagrams it covers", "[network]" )
 {
     LayerUnderTest layer;
-    for( int sent = 1; sent <= 3; sent++ )
+    for( unsigned int sent = 1; sent <= 3; sent++ )
     {
         SendReliableDatagram( layer );
-        REQUIRE( MessagesAwaitingAck( layer ) == sent );
+        REQUIRE( Statistics( layer ).messagesInResendBuffer == sent );
     }
 
     CHECK( DeliverAck( layer, kTopDatagramNumber, kTopDatagramNumber ) );
-    CHECK( MessagesAwaitingAck( layer ) == 3 );
+    CHECK( Statistics( layer ).messagesInResendBuffer == 3 );
 
     CHECK( DeliverAck( layer, 1, kTopDatagramNumber ) );
-    CHECK( MessagesAwaitingAck( layer ) == 1 );
+    CHECK( Statistics( layer ).messagesInResendBuffer == 1 );
 
     CHECK( DeliverAck( layer, 0, 0 ) );
-    CHECK( MessagesAwaitingAck( layer ) == 0 );
+    CHECK( Statistics( layer ).messagesInResendBuffer == 0 );
 }
 
 TEST_CASE( "An ACK of wide ranges costs what was sent, not what they claim", "[network]" )
@@ -283,10 +275,6 @@ TEST_CASE( "A receipt that cannot be allocated is dropped, and the next one arri
 
 TEST_CASE( "An ACK range past either end of the datagram history acks the overlap only", "[network]" )
 {
-    constexpr uint32_t kHistoryLength = DATAGRAM_MESSAGE_ID_ARRAY_LENGTH + 1;
-    constexpr uint32_t kOldest = 10;
-    constexpr uint32_t kLast = kOldest + kHistoryLength - 1;
-
     LayerUnderTest layer;
     for( uint32_t number = 0; number <= kLast; number++ )
     {
@@ -304,27 +292,27 @@ TEST_CASE( "An ACK range past either end of the datagram history acks the overla
             // Receipt numbers start at 1000, so receipt 1000 is datagram 0.
             SendInOwnDatagram( layer, UNRELIABLE_WITH_ACK_RECEIPT, 1, 1000 + number );
     }
-    REQUIRE( BytesAwaitingAck( layer ) == 31 );
+    REQUIRE( Statistics( layer ).bytesInResendBuffer == 31 );
 
     // Wholly outside, at either end.
     CHECK( DeliverAck( layer, kOldest - 1, kOldest - 1 ) );
     CHECK( DeliverAck( layer, kLast + 1, kTopDatagramNumber ) );
-    CHECK( BytesAwaitingAck( layer ) == 31 );
+    CHECK( Statistics( layer ).bytesInResendBuffer == 31 );
     CHECK( TakeAckedReceipts( layer ).empty() );
 
     // Across the start. The two receipts' datagrams have left the history.
     CHECK( DeliverAck( layer, kOldest - 3, kOldest ) );
-    CHECK( BytesAwaitingAck( layer ) == 29 );
+    CHECK( Statistics( layer ).bytesInResendBuffer == 29 );
     CHECK( TakeAckedReceipts( layer ) == ReceiptCounts{ { 1000 + kOldest - 3, 1 }, { 1000 + kOldest - 2, 1 } } );
 
     // Across the end.
     CHECK( DeliverAck( layer, kLast, kTopDatagramNumber ) );
-    CHECK( BytesAwaitingAck( layer ) == 13 );
+    CHECK( Statistics( layer ).bytesInResendBuffer == 13 );
     CHECK( TakeAckedReceipts( layer ).empty() );
 
     // Across both.
     CHECK( DeliverAck( layer, 0, kTopDatagramNumber ) );
-    CHECK( BytesAwaitingAck( layer ) == 1 );
+    CHECK( Statistics( layer ).bytesInResendBuffer == 1 );
     const ReceiptCounts rest = TakeAckedReceipts( layer );
     CHECK( rest.size() == kLast + 1 - 5 - 2 );
     for( const auto& [receipt, count] : rest )
@@ -336,10 +324,6 @@ TEST_CASE( "An ACK range past either end of the datagram history acks the overla
 
 TEST_CASE( "A NAK range past either end of the datagram history resends the overlap only", "[network]" )
 {
-    constexpr uint32_t kHistoryLength = DATAGRAM_MESSAGE_ID_ARRAY_LENGTH + 1;
-    constexpr uint32_t kOldest = 10;
-    constexpr uint32_t kLast = kOldest + kHistoryLength - 1;
-
     LayerUnderTest layer;
     for( uint32_t number = 0; number <= kLast; number++ )
     {
@@ -357,12 +341,12 @@ TEST_CASE( "A NAK range past either end of the datagram history resends the over
     CHECK( DeliverNak( layer, 0, kOldest - 1 ) );
     CHECK( DeliverNak( layer, kLast + 1, kTopDatagramNumber ) );
     layer.Tick( 1 );
-    CHECK( BytesResent( layer ) == 0 );
+    CHECK( Statistics( layer ).runningTotal[USER_MESSAGE_BYTES_RESENT] == 0 );
 
     // Across the start.
     CHECK( DeliverNak( layer, 0, kOldest ) );
     layer.Tick( 1 );
-    CHECK( BytesResent( layer ) == 1 );
+    CHECK( Statistics( layer ).runningTotal[USER_MESSAGE_BYTES_RESENT] == 1 );
 
     // Across the end. Resends go out oldest message first, so the ones before are acked. The
     // resend above went out in datagram kLast + 1.
@@ -370,5 +354,5 @@ TEST_CASE( "A NAK range past either end of the datagram history resends the over
     CHECK( DeliverAck( layer, kLast + 1, kLast + 1 ) );
     CHECK( DeliverNak( layer, kLast, kTopDatagramNumber ) );
     layer.Tick( 1 );
-    CHECK( BytesResent( layer ) == 1 + 4 );
+    CHECK( Statistics( layer ).runningTotal[USER_MESSAGE_BYTES_RESENT] == 1 + 4 );
 }
