@@ -162,11 +162,16 @@ SystemAddress& SystemAddress::operator=( const SystemAddress& input )
 }
 bool SystemAddress::EqualsExcludingPort( const SystemAddress& right ) const
 {
-    return ( address.addr4.sin_family == AF_INET && address.addr4.sin_addr.s_addr == right.address.addr4.sin_addr.s_addr )
 #if RAKNET_SUPPORT_IPV6 == 1
-           || ( address.addr4.sin_family == AF_INET6 && memcmp( address.addr6.sin6_addr.s6_addr, right.address.addr6.sin6_addr.s6_addr, sizeof( address.addr6.sin6_addr.s6_addr ) ) == 0 )
+    // One family's bytes mean nothing in the other. An IPv6 address's flowinfo and scope ID don't count.
+    if( GetIPVersion() != right.GetIPVersion() )
+        return false;
+    if( GetIPVersion() == 6 )
+        return memcmp( address.addr6.sin6_addr.s6_addr, right.address.addr6.sin6_addr.s6_addr, sizeof( address.addr6.sin6_addr.s6_addr ) ) == 0;
+    return address.addr4.sin_addr.s_addr == right.address.addr4.sin_addr.s_addr;
+#else
+    return address.addr4.sin_family == AF_INET && address.addr4.sin_addr.s_addr == right.address.addr4.sin_addr.s_addr;
 #endif
-        ;
 }
 unsigned short SystemAddress::GetPort( void ) const
 {

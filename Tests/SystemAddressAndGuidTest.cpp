@@ -11,12 +11,14 @@
 #include "PeerScope.h"
 #include "RakNetStringMakers.h"
 #include "TestHelpers.h"
+#include "WinsockScope.h"
 
 #include "RakPeerInterface.h"
 #include "RakNetTypes.h"
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <string>
 #include <vector>
 
 /*
@@ -37,6 +39,8 @@ RakPeerInterface functions explicitly tested:
 
 Exercised indirectly by getting to that point: Startup,
 SetMaximumIncomingConnections, Receive, DeallocatePacket, Send, IsConnected.
+
+Also pins SystemAddress's comparison operators, which need no connection.
 */
 
 using namespace RakNet;
@@ -45,6 +49,48 @@ namespace {
 
 constexpr unsigned short kServerPort = 30000;
 constexpr unsigned short kClientPort = 30001;
+
+// Both bytes of each port are the same, so they compare alike on either byte order.
+constexpr unsigned short kLowPort = 0x0101;
+constexpr unsigned short kHighPort = 0x0202;
+
+struct ListedAddress
+{
+    unsigned short port;
+    std::string host;
+    SystemAddress address;
+};
+
+// Every host below on each port.
+std::vector<ListedAddress> ListedAddresses()
+{
+    std::vector<ListedAddress> list;
+    for( unsigned short port : { kLowPort, kHighPort } )
+    {
+        for( const char* host : {
+#if RAKNET_SUPPORT_IPV6 == 1
+                 "::", "::1", "::ffff:10.0.0.1", "2001:db8::1", "2001:db8::2", "fe80::1",
+#endif
+                 "0.0.0.0", "10.0.0.1", "10.0.0.2" } )
+        {
+            list.push_back( { port, host, SystemAddress( host, port ) } );
+        }
+    }
+    return list;
+}
+
+#if RAKNET_SUPPORT_IPV6 == 1
+// Neither platform's AF_INET nor its AF_INET6.
+constexpr unsigned char kUnrecognisedFamily = 99;
+
+// 10.0.0.1 on kLowPort, with ipv6's address in the bytes an IPv4 address doesn't use.
+SystemAddress Ipv4WithLeftovers( const SystemAddress& ipv6 )
+{
+    SystemAddress ipv4( "10.0.0.1", kLowPort );
+    ipv4.address.addr6.sin6_addr = ipv6.address.addr6.sin6_addr;
+    return ipv4;
+}
+#endif
 
 } // namespace
 
@@ -94,3 +140,59 @@ TEST_CASE( "A connected client describes its server identically through every ad
     // check of GetExternalID needs a test that leaves the machine.
     CHECK( client->GetExternalID( serverAddress ) == clientAddress );
 }
+
+TEST_CASE( "SystemAddress equality tells apart the port, the family and the address", "[address]" )
+{
+    WinsockScope winsock;
+    const std::vector<ListedAddress> list = ListedAddresses();
+
+    for( const ListedAddress& left : list )
+    {
+        for( const ListedAddress& right : list )
+        {
+            CAPTURE( left.address, right.address );
+            const bool sameHost = left.host == right.host;
+            const bool same = sameHost && left.port == right.port;
+            CHECK( ( left.address == right.address ) == same );
+            CHECK( ( left.address != right.address ) == !same );
+            CHECK( left.address.EqualsExcludingPort( right.address ) == sameHost );
+        }
+    }
+}
+
+#if RAKNET_SUPPORT_IPV6 == 1
+TEST_CASE( "SystemAddress equality reads only the port and the address of each family", "[address]" )
+{
+    WinsockScope winsock;
+
+    SystemAddress ipv6( "fe80::1", kLowPort );
+    ipv6.address.addr6.sin6_flowinfo = 0;
+    ipv6.address.addr6.sin6_scope_id = 2;
+    SystemAddress otherScope = ipv6;
+    otherScope.address.addr6.sin6_scope_id = 3;
+    CHECK( ipv6 == otherScope );
+
+    // An IPv4 address with the IPv6 one in its unused bytes, and an IPv6 address with the
+    // IPv4 one in its flowinfo.
+    const SystemAddress ipv4 = Ipv4WithLeftovers( ipv6 );
+    SystemAddress otherFlow = ipv6;
+    otherFlow.address.addr6.sin6_flowinfo = ipv4.address.addr4.sin_addr.s_addr;
+    CHECK( ipv6 == otherFlow );
+    CHECK( ipv4 == Ipv4WithLeftovers( SystemAddress( "2001:db8::1", kLowPort ) ) );
+
+    CHECK_FALSE( ipv4 == otherFlow );
+    CHECK_FALSE( otherFlow == ipv4 );
+}
+
+TEST_CASE( "A SystemAddress with an unrecognised family number equals itself", "[address]" )
+{
+    WinsockScope winsock;
+
+    // Another platform's AF_INET6 arrives like this.
+    SystemAddress address( "2001:db8::1", kLowPort );
+    address.address.addr4.sin_family = kUnrecognisedFamily;
+    CHECK( address == address );
+    CHECK( address == SystemAddress( "2001:db8::1", kLowPort ) );
+    CHECK_FALSE( address == SystemAddress( "2001:db8::2", kLowPort ) );
+}
+#endif
