@@ -2262,29 +2262,32 @@ InternalPacket* ReliabilityLayer::CreateInternalPacketFromBitStream( BitStream* 
 
     if( internalPacket->splitPacketCount > MAXIMUM_SPLIT_PACKET_COUNT )
     {
-        // Deliberately not folded into the "encoding is garbage" test below, and
-        // deliberately without its assert: the field is well formed, it just carries a
-        // value no conforming sender produces, and a System must not be able to fire
-        // a local assert. Rejected here so nothing downstream ever sizes an allocation
-        // from it - see MAXIMUM_SPLIT_PACKET_COUNT for where the bound comes from.
+        // Rejected here so nothing downstream ever sizes an allocation from it - see
+        // MAXIMUM_SPLIT_PACKET_COUNT for where the bound comes from.
         delete internalPacket;
         return 0;
     }
 
+    // A malformed message from the System: no conforming sender writes these values.
     if( internalPacket->dataBitLength == 0 ||
         internalPacket->reliability >= NUMBER_OF_RELIABILITIES ||
         internalPacket->orderingChannel >= 32 ||
         ( hasSplitPacket && ( internalPacket->splitPacketIndex >= internalPacket->splitPacketCount ) ) )
     {
-        // If this assert hits, encoding is garbage
-        RakAssert( "Encoding is garbage" && 0 );
+        delete internalPacket;
+        return 0;
+    }
+
+    // A malformed message from the System: it claims more than any datagram can hold.
+    // Rejected before the allocation below, which the claimed length sizes.
+    if( BitsToBytes( internalPacket->dataBitLength ) >= MAXIMUM_MTU_SIZE )
+    {
         delete internalPacket;
         return 0;
     }
 
     // Allocate memory to hold our data
     AllocInternalPacketData( internalPacket, BitsToBytes( internalPacket->dataBitLength ), false, _FILE_AND_LINE_ );
-    RakAssert( BitsToBytes( internalPacket->dataBitLength ) < MAXIMUM_MTU_SIZE );
 
     if( internalPacket->data == 0 )
     {
@@ -2302,9 +2305,7 @@ InternalPacket* ReliabilityLayer::CreateInternalPacketFromBitStream( BitStream* 
 
     if( bitStreamSucceeded == false )
     {
-        // If this hits, most likely the variable buff is too small in RunUpdateCycle in RakPeer.cpp
-        RakAssert( "Couldn't read all the data" && 0 );
-
+        // A malformed message from the System: it claims more than its datagram holds.
         FreeInternalPacket( internalPacket, _FILE_AND_LINE_ );
         return 0;
     }
