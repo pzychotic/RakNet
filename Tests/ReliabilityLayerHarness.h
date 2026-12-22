@@ -68,6 +68,9 @@ struct WireMessage
     unsigned short payloadBytes = 1;
     /// payloadBytes bytes to send instead of repeating payload. Not owned.
     const unsigned char* payloadData = nullptr;
+    /// Claimed length in bits, for a message that ends mid-byte. 0 claims payloadBytes whole
+    /// bytes. payloadBytes bytes are sent either way, so it must be payloadBits rounded up.
+    unsigned short payloadBits = 0;
 };
 
 inline void WriteDatagramHeader( BitStream& out, DatagramSequenceNumberType datagramNumber )
@@ -91,7 +94,7 @@ inline void WriteWireMessage( BitStream& out, const WireMessage& message )
     out.Write( message.isSplit ); // hasSplitPacket
     out.AlignWriteToByteBoundary();
 
-    unsigned short dataBitLength = (unsigned short)BytesToBits( message.payloadBytes );
+    unsigned short dataBitLength = message.payloadBits != 0 ? message.payloadBits : (unsigned short)BytesToBits( message.payloadBytes );
     out.WriteAlignedVar16( (const char*)&dataBitLength );
 
     if( message.reliability == RELIABLE ||

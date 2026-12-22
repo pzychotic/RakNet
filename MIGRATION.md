@@ -675,6 +675,8 @@ carrying 105 of them could ask for over a terabyte. 65536 is the keyspace of the
 split-packet id, which already bounded the number of simultaneously live channels, so both
 split-packet limits now come from the same wire field. A datagram claiming more is dropped.
 Stalled channels are also reaped on the connection's timeout rather than held until reset.
+A chunk other than the last that is not a whole number of bytes is dropped too, where stock
+wrote past the end of the reassembled message. No conforming sender produces one.
 
 `MAXIMUM_SPLIT_PACKET_COUNT`, `Source/ReliabilityLayer.h`.
 

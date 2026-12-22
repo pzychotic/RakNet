@@ -95,6 +95,14 @@ public:
         return count != 0 && count <= MAXIMUM_SPLIT_PACKET_COUNT;
     }
 
+    /// Whether \a chunk has a length reassembly can place. Chunks are joined at byte offsets,
+    /// so only the last may end mid-byte. SplitPacket cuts on whole bytes, so no conforming
+    /// sender produces any other.
+    static bool IsHonouredLength( const InternalPacket* chunk )
+    {
+        return chunk->dataBitLength % 8 == 0 || chunk->splitPacketIndex + 1 == chunk->splitPacketCount;
+    }
+
     /// Reserve room for every chunk of the split message \a internalPacket belongs to.
     /// \retval false The count is 0 or above MAXIMUM_SPLIT_PACKET_COUNT, or the
     /// allocation failed. The object is left unallocated and must not be used.
@@ -149,6 +157,11 @@ public:
             return false;
         }
         if( internalPacket->splitPacketIndex >= allocation_size )
+        {
+            return false;
+        }
+
+        if( !IsHonouredLength( internalPacket ) )
         {
             return false;
         }

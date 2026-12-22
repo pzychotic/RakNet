@@ -6,6 +6,8 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 
+#include <vector>
+
 /*
 Drives ReliabilityLayer's split-packet reassembly path with hand-built datagrams,
 the way a hostile System would rather than the way RakNet's own sender does.
@@ -27,6 +29,9 @@ A sixth pins the other half of the memory story: a channel whose remaining chunk
 arrive is reaped on a timer rather than held until the connection resets, for every
 reliability level - a sweep conditional on reliability is evaded by marking the chunks
 RELIABLE.
+
+Three more pin the chunk length. Reassembly places each chunk at a byte offset, so only the
+last chunk may end mid-byte.
 
 The last pins ID_DOWNLOAD_PROGRESS, which is the one thing a *partial* split message may
 put in front of the user. splitMessageProgressInterval is both the guard for that block
@@ -150,6 +155,26 @@ void CheckIncompleteArrivalsQueue( LayerUnderTest& layer, SplitChunk message, Bi
         CHECK( layer.DeliverChunk( message ) );
         CHECK( layer.ReceiveBits() == expectedBits );
     }
+}
+
+/// The next user message, bytes and length in bits, freeing the layer's copy.
+struct ReceivedMessage
+{
+    BitSize_t bits = 0;
+    std::vector<unsigned char> bytes;
+};
+
+ReceivedMessage ReceiveMessage( LayerUnderTest& layer )
+{
+    unsigned char* data = nullptr;
+    ReceivedMessage message;
+    message.bits = layer.Layer().Receive( &data );
+    if( data != nullptr )
+    {
+        message.bytes.assign( data, data + BitsToBytes( message.bits ) );
+        rakFree_Ex( data, _FILE_AND_LINE_ );
+    }
+    return message;
 }
 
 } // namespace
@@ -300,6 +325,93 @@ TEST_CASE( "A chunk disagreeing with its channel's split packet count is dropped
     CHECK( layer.DeliverChunk( second ) );
     CHECK( layer.ReceiveBits() == BytesToBits( 2 ) );
 
+    CHECK_FALSE( layer.IsDeadConnection() );
+}
+
+TEST_CASE( "Split chunks of nine bits each neither overrun reassembly nor deliver a message", "[network]" )
+{
+    // 72 bits in all, so a buffer sized from the total is 9 bytes. The last chunk starts at
+    // bit 63, rounded up to byte 8, and is 2 bytes long, so it would end one past the buffer.
+    LayerUnderTest layer;
+
+    SplitChunk chunk;
+    chunk.splitPacketCount = 8;
+    chunk.payloadBytes = 2;
+    chunk.payloadBits = 9;
+    for( SplitPacketIndexType index = 0; index < chunk.splitPacketCount; ++index )
+    {
+        chunk.splitPacketIndex = index;
+        CHECK( layer.DeliverChunk( chunk ) );
+        CHECK( layer.ReceiveBits() == 0 );
+    }
+
+    CHECK_FALSE( layer.IsDeadConnection() );
+}
+
+TEST_CASE( "A split message is reassembled exactly when only its last chunk ends mid-byte", "[network]" )
+{
+    LayerUnderTest layer;
+
+    const unsigned char firstBytes[] = { 0x12, 0x34 };
+    SplitChunk first;
+    first.splitPacketCount = 3;
+    first.splitPacketIndex = 0;
+    first.payloadData = firstBytes;
+    first.payloadBytes = 2;
+
+    const unsigned char middleBytes[] = { 0x56, 0x78 };
+    SplitChunk middle = first;
+    middle.splitPacketIndex = 1;
+    middle.payloadData = middleBytes;
+
+    // Bits are written from the top of a byte, so the ninth is the 0x80 one.
+    const unsigned char lastBytes[] = { 0x9A, 0x80 };
+    SplitChunk last = first;
+    last.splitPacketIndex = 2;
+    last.payloadData = lastBytes;
+    last.payloadBits = 9;
+
+    SECTION( "every chunk conforms" )
+    {
+        CHECK( layer.DeliverMessages( { first, middle } ) );
+    }
+
+    SECTION( "a middle chunk ending mid-byte is dropped and leaves its slot free" )
+    {
+        SplitChunk partialMiddle = middle;
+        partialMiddle.payloadBits = 9;
+        CHECK( layer.DeliverMessages( { first, partialMiddle, middle } ) );
+    }
+
+    CHECK( layer.ReceiveBits() == 0 );
+    CHECK( layer.DeliverChunk( last ) );
+
+    const ReceivedMessage message = ReceiveMessage( layer );
+    CHECK( message.bits == 41 );
+    CHECK( message.bytes == std::vector<unsigned char>{ 0x12, 0x34, 0x56, 0x78, 0x9A, 0x80 } );
+    CHECK_FALSE( layer.IsDeadConnection() );
+}
+
+TEST_CASE( "A non-final chunk ending mid-byte opens no channel", "[network]" )
+{
+    LayerUnderTest layer;
+
+    SplitChunk chunk;
+    chunk.splitPacketCount = MAXIMUM_SPLIT_PACKET_COUNT;
+    chunk.splitPacketIndex = 0;
+    chunk.payloadBytes = 2;
+    chunk.payloadBits = 9;
+
+    size_t largest = 0;
+    {
+        MallocProbe probe;
+        CHECK( layer.DeliverChunk( chunk ) );
+        largest = MallocProbe::Largest();
+    }
+
+    // Dropped before its channel's pointer array is allocated.
+    CHECK( largest < kCapCost );
+    CheckOrdinarySplitMessageReassembles( layer );
     CHECK_FALSE( layer.IsDeadConnection() );
 }
 

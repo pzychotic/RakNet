@@ -2418,9 +2418,10 @@ bool ReliabilityLayer::InsertIntoSplitPacketList( InternalPacket* internalPacket
     const auto channelIt = splitPacketChannelList.find( internalPacket->splitPacketId );
     if( channelIt == splitPacketChannelList.end() )
     {
-        // Refused before it is charged, so a count this Peer will not honour costs nothing
-        // and cannot be what pushes a connection over its budget.
-        if( !SortedSplittedPackets::IsHonouredCount( internalPacket->splitPacketCount ) )
+        // Refused before it is charged, so a count or length this Peer will not honour costs
+        // nothing and cannot be what pushes a connection over its budget.
+        if( !SortedSplittedPackets::IsHonouredCount( internalPacket->splitPacketCount ) ||
+            !SortedSplittedPackets::IsHonouredLength( internalPacket ) )
         {
             FreeInternalPacket( internalPacket, _FILE_AND_LINE_ );
             return false;
@@ -2455,9 +2456,9 @@ bool ReliabilityLayer::InsertIntoSplitPacketList( InternalPacket* internalPacket
         channel = newChannel.get();
         const auto insertedIt = splitPacketChannelList.emplace( internalPacket->splitPacketId, std::move( newChannel ) ).first;
 
-        // CreateInternalPacketFromBitStream checked splitPacketIndex < splitPacketCount, and
-        // the channel was just sized from this chunk's own count, so this does not fail
-        // today. If it ever does, the empty channel goes with the chunk.
+        // CreateInternalPacketFromBitStream checked splitPacketIndex < splitPacketCount, the
+        // length was checked above, and the channel was just sized from this chunk's own
+        // count, so this does not fail today. If it ever does, the empty channel goes with the chunk.
         if( !channel->splitPacketList.Add( internalPacket, __FILE__, __LINE__ ) )
         {
             EraseSplitPacketChannel( insertedIt );
