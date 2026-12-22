@@ -206,6 +206,7 @@ struct RAK_DLL_EXPORT SystemAddress
     void CopyPort( const SystemAddress& right );
 
     /// Returns if two system addresses have the same IP (port is not checked)
+    /// An IPv4 and an IPv6 address are never the same. The flowinfo and scope ID of an IPv6 address are not checked.
     bool EqualsExcludingPort( const SystemAddress& right ) const;
 
     /// Returns the port in host order (this is what you normally use)
@@ -237,6 +238,10 @@ struct RAK_DLL_EXPORT SystemAddress
     bool operator==( const SystemAddress& right ) const;
     bool operator!=( const SystemAddress& right ) const;
     bool operator>( const SystemAddress& right ) const;
+
+    /// Orders by port, then IPv6 before IPv4, then by the address, so a SystemAddress can key a
+    /// std::map. Ports and IPv4 addresses compare as stored, in network byte order, so not
+    /// always by their numeric value.
     bool operator<( const SystemAddress& right ) const;
 
     /// \internal Used internally for fast lookup. Optional (use -1 to do regular lookup). Don't transmit this.

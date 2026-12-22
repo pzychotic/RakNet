@@ -5200,15 +5200,8 @@ void RakPeer::FillIPList( void )
 
 void SortInternalIDs( SystemAddress addresses[MAXIMUM_NUMBER_OF_INTERNAL_IDS] )
 {
-    // operator< compares the address in the left operand's family, so it is not a strict weak
-    // ordering across families. The order is by port, then IPv6 before IPv4, then operator<.
-    auto sortsBefore = []( const SystemAddress& lhs, const SystemAddress& rhs ) {
-        if( lhs.GetPort() != rhs.GetPort() || lhs.GetIPVersion() == rhs.GetIPVersion() )
-            return lhs < rhs;
-        return lhs.GetIPVersion() > rhs.GetIPVersion();
-    };
     SystemAddress* const end = addresses + MAXIMUM_NUMBER_OF_INTERNAL_IDS;
-    std::sort( addresses, AssignedEnd( addresses, end ), sortsBefore );
+    std::sort( addresses, AssignedEnd( addresses, end ) );
 }
 
 } // namespace RakNet

@@ -203,32 +203,20 @@ bool SystemAddress::operator!=( const SystemAddress& right ) const
 
 bool SystemAddress::operator>( const SystemAddress& right ) const
 {
-    if( address.addr4.sin_port == right.address.addr4.sin_port )
-    {
-#if RAKNET_SUPPORT_IPV6 == 1
-        if( address.addr4.sin_family == AF_INET )
-            return address.addr4.sin_addr.s_addr > right.address.addr4.sin_addr.s_addr;
-        return memcmp( address.addr6.sin6_addr.s6_addr, right.address.addr6.sin6_addr.s6_addr, sizeof( address.addr6.sin6_addr.s6_addr ) ) > 0;
-#else
-        return address.addr4.sin_addr.s_addr > right.address.addr4.sin_addr.s_addr;
-#endif
-    }
-    return address.addr4.sin_port > right.address.addr4.sin_port;
+    return right < *this;
 }
 
 bool SystemAddress::operator<( const SystemAddress& right ) const
 {
-    if( address.addr4.sin_port == right.address.addr4.sin_port )
-    {
+    if( address.addr4.sin_port != right.address.addr4.sin_port )
+        return address.addr4.sin_port < right.address.addr4.sin_port;
 #if RAKNET_SUPPORT_IPV6 == 1
-        if( address.addr4.sin_family == AF_INET )
-            return address.addr4.sin_addr.s_addr < right.address.addr4.sin_addr.s_addr;
-        return memcmp( address.addr6.sin6_addr.s6_addr, right.address.addr6.sin6_addr.s6_addr, sizeof( address.addr6.sin6_addr.s6_addr ) ) > 0;
-#else
-        return address.addr4.sin_addr.s_addr < right.address.addr4.sin_addr.s_addr;
+    if( GetIPVersion() != right.GetIPVersion() )
+        return GetIPVersion() == 6;
+    if( GetIPVersion() == 6 )
+        return memcmp( address.addr6.sin6_addr.s6_addr, right.address.addr6.sin6_addr.s6_addr, sizeof( address.addr6.sin6_addr.s6_addr ) ) < 0;
 #endif
-    }
-    return address.addr4.sin_port < right.address.addr4.sin_port;
+    return address.addr4.sin_addr.s_addr < right.address.addr4.sin_addr.s_addr;
 }
 int SystemAddress::size( void )
 {

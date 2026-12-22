@@ -85,20 +85,19 @@ TEST_CASE( "SortInternalIDs puts IPv6 addresses before IPv4 ones on the same por
     WinsockScope winsock;
     const SystemAddress ipv4Low( "10.0.0.1", 1000 );
     const SystemAddress ipv4High( "10.0.0.2", 1000 );
-    const SystemAddress ipv6First( "fe80::2", 1000 );
-    const SystemAddress ipv6Second( "fe80::1", 1000 );
-    REQUIRE( ipv6First.GetIPVersion() == 6 );
-    REQUIRE( ipv6First < ipv6Second );
+    const SystemAddress ipv6Low( "fe80::1", 1000 );
+    const SystemAddress ipv6High( "fe80::2", 1000 );
+    REQUIRE( ipv6Low.GetIPVersion() == 6 );
 
     std::vector<SystemAddress> list( MAXIMUM_NUMBER_OF_INTERNAL_IDS, UNASSIGNED_SYSTEM_ADDRESS );
     list[0] = ipv4High;
-    list[1] = ipv6Second;
+    list[1] = ipv6High;
     list[2] = ipv4Low;
-    list[3] = ipv6First;
+    list[3] = ipv6Low;
 
     std::vector<SystemAddress> expected( MAXIMUM_NUMBER_OF_INTERNAL_IDS, UNASSIGNED_SYSTEM_ADDRESS );
-    expected[0] = ipv6First;
-    expected[1] = ipv6Second;
+    expected[0] = ipv6Low;
+    expected[1] = ipv6High;
     expected[2] = ipv4Low;
     expected[3] = ipv4High;
 

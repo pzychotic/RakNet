@@ -32,6 +32,7 @@ behaviour, mostly at runtime, and each says when it can also stop a build.
 - [`TCPInterface::Start` fails when it can't listen](#tcpinterfacestart-fails-when-it-cant-listen)
 - [A non-blocking `TCPInterface::Connect` returns the address it is connecting to](#a-non-blocking-tcpinterfaceconnect-returns-the-address-it-is-connecting-to)
 - [`SystemAddress::ToString` needs a 68-byte buffer](#systemaddresstostring-needs-a-68-byte-buffer)
+- [`SystemAddress` compares and sorts IPv6 addresses correctly](#systemaddress-compares-and-sorts-ipv6-addresses-correctly)
 - [Numbers in strings are read whole](#numbers-in-strings-are-read-whole)
 - [`BitStream` reads warn when their result is ignored](#bitstream-reads-warn-when-their-result-is-ignored)
 - [`Startup` and `Connect` results warn when ignored](#startup-and-connect-results-warn-when-ignored)
@@ -1231,6 +1232,27 @@ address with few zeros to compress overruns. In the IPv4 build 32 is still enoug
 **On Linux an IPv6 address with a zone is written whole.** Stock allowed the address and
 zone 45 characters between them and wrote an empty string for anything longer, so a buffer
 sized for stock's output can now be too small.
+
+## `SystemAddress` compares and sorts IPv6 addresses correctly
+
+All of this concerns the IPv6 build. The IPv4 build is unchanged.
+
+**`operator<` orders by port, then IPv6 before IPv4, then by the address, lowest first.** In
+stock it gave the same answer as `operator>` for two IPv6 addresses on one port, so they
+sorted highest first, and an IPv4 and an IPv6 address could each be less than the other. A
+`std::map` or `std::set` keyed by `SystemAddress` could then miss entries it held. It now
+works with both families in it. Code that depends on the order of such a container sees
+IPv6 addresses the other way round. Ports and IPv4 addresses still compare as stored, in
+network byte order, so not always by their numeric value.
+
+**`GetLocalIP( 0 )` and `GetInternalID()` can name another address** on a machine with several
+IPv6 addresses, because RakNet sorts the machine's addresses with this operator. A global
+address, `2xxx::`, now comes before a link-local one, `fe80::`.
+
+**Addresses of different families are never equal**, in `operator==` and
+`EqualsExcludingPort`. In stock `0.0.0.0` equalled most IPv6 addresses on the same port, but
+only when it was the left operand. The IPv4-mapped address `::ffff:10.0.0.1` and `10.0.0.1`
+still differ. Flowinfo and scope ID are ignored as before, so `fe80::1%2` equals `fe80::1%3`.
 
 ## Numbers in strings are read whole
 

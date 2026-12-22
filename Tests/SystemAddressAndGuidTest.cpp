@@ -61,7 +61,8 @@ struct ListedAddress
     SystemAddress address;
 };
 
-// Every host below on each port.
+// Every host below on each port, lowest address first: by port, then IPv6 before IPv4, then
+// by the address.
 std::vector<ListedAddress> ListedAddresses()
 {
     std::vector<ListedAddress> list;
@@ -80,7 +81,7 @@ std::vector<ListedAddress> ListedAddresses()
 }
 
 #if RAKNET_SUPPORT_IPV6 == 1
-// Neither platform's AF_INET nor its AF_INET6.
+// Not AF_INET or AF_INET6 on Windows or Linux.
 constexpr unsigned char kUnrecognisedFamily = 99;
 
 // 10.0.0.1 on kLowPort, with ipv6's address in the bytes an IPv4 address doesn't use.
@@ -160,8 +161,24 @@ TEST_CASE( "SystemAddress equality tells apart the port, the family and the addr
     }
 }
 
+TEST_CASE( "SystemAddress orders by port, then IPv6 before IPv4, then by the address", "[address]" )
+{
+    WinsockScope winsock;
+    const std::vector<ListedAddress> list = ListedAddresses();
+
+    for( size_t left = 0; left < list.size(); ++left )
+    {
+        for( size_t right = 0; right < list.size(); ++right )
+        {
+            CAPTURE( list[left].address, list[right].address );
+            CHECK( ( list[left].address < list[right].address ) == ( left < right ) );
+            CHECK( ( list[left].address > list[right].address ) == ( left > right ) );
+        }
+    }
+}
+
 #if RAKNET_SUPPORT_IPV6 == 1
-TEST_CASE( "SystemAddress equality reads only the port and the address of each family", "[address]" )
+TEST_CASE( "SystemAddress comparisons read only the port and the address of each family", "[address]" )
 {
     WinsockScope winsock;
 
@@ -171,6 +188,8 @@ TEST_CASE( "SystemAddress equality reads only the port and the address of each f
     SystemAddress otherScope = ipv6;
     otherScope.address.addr6.sin6_scope_id = 3;
     CHECK( ipv6 == otherScope );
+    CHECK_FALSE( ipv6 < otherScope );
+    CHECK_FALSE( ipv6 > otherScope );
 
     // An IPv4 address with the IPv6 one in its unused bytes, and an IPv6 address with the
     // IPv4 one in its flowinfo.
@@ -178,10 +197,19 @@ TEST_CASE( "SystemAddress equality reads only the port and the address of each f
     SystemAddress otherFlow = ipv6;
     otherFlow.address.addr6.sin6_flowinfo = ipv4.address.addr4.sin_addr.s_addr;
     CHECK( ipv6 == otherFlow );
-    CHECK( ipv4 == Ipv4WithLeftovers( SystemAddress( "2001:db8::1", kLowPort ) ) );
+    CHECK_FALSE( ipv6 < otherFlow );
+    CHECK_FALSE( ipv6 > otherFlow );
+    const SystemAddress otherLeftovers = Ipv4WithLeftovers( SystemAddress( "2001:db8::1", kLowPort ) );
+    CHECK( ipv4 == otherLeftovers );
+    CHECK_FALSE( ipv4 < otherLeftovers );
+    CHECK_FALSE( ipv4 > otherLeftovers );
 
     CHECK_FALSE( ipv4 == otherFlow );
     CHECK_FALSE( otherFlow == ipv4 );
+    CHECK( otherFlow < ipv4 );
+    CHECK_FALSE( ipv4 < otherFlow );
+    CHECK( ipv4 > otherFlow );
+    CHECK_FALSE( otherFlow > ipv4 );
 }
 
 TEST_CASE( "A SystemAddress with an unrecognised family number equals itself", "[address]" )
