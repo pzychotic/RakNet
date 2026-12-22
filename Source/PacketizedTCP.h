@@ -43,7 +43,12 @@ public:
     /// Sends a byte stream
     void Send( const char* data, unsigned length, const SystemAddress& systemAddress, bool broadcast ) override;
 
-    // Sends a concatenated list of byte streams
+    /// Sends a concatenated list of byte streams as one message
+    /// \param[in] numParameters How many parts \a data and \a lengths hold, at most 512.
+    /// \return False, with nothing sent, if numParameters is negative or more than 512, if
+    /// the parts are empty altogether, if \a data is 0, if this interface is not started, or
+    /// if systemAddress is UNASSIGNED_SYSTEM_ADDRESS without broadcast. True does not mean the
+    /// message arrived.
     [[nodiscard]] bool SendList( const char** data, const unsigned int* lengths, const int numParameters, const SystemAddress& systemAddress, bool broadcast ) override;
 
     /// Returns data received

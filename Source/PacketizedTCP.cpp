@@ -27,6 +27,9 @@ typedef uint32_t PTCPHeader;
 
 namespace {
 
+// The most parts SendList takes.
+constexpr int kMaxSendListParts = 512;
+
 // Reads the header at the front of \a bytes without consuming it. False if fewer bytes than
 // a header are buffered.
 bool PeekHeader( const TCPByteBuffer& bytes, PTCPHeader& dataLength )
@@ -102,7 +105,9 @@ bool PacketizedTCP::SendList( const char** data, const unsigned int* lengths, co
         return false;
     if( systemAddress == UNASSIGNED_SYSTEM_ADDRESS && broadcast == false )
         return false;
-    PTCPHeader totalLengthOfUserData = std::accumulate( lengths, lengths + std::max<int>( numParameters, 0 ), PTCPHeader( 0 ) );
+    if( numParameters < 0 || numParameters > kMaxSendListParts )
+        return false;
+    PTCPHeader totalLengthOfUserData = std::accumulate( lengths, lengths + numParameters, PTCPHeader( 0 ) );
     if( totalLengthOfUserData == 0 )
         return false;
 
@@ -115,13 +120,13 @@ bool PacketizedTCP::SendList( const char** data, const unsigned int* lengths, co
 #endif
 
 
-    unsigned int lengthsArray[513];
-    const char* dataArray[513];
+    // The header, then the caller's parts.
+    unsigned int lengthsArray[kMaxSendListParts + 1];
+    const char* dataArray[kMaxSendListParts + 1];
     dataArray[0] = (char*)&dataLength;
     lengthsArray[0] = sizeof( dataLength );
-    const int copied = std::min<int>( numParameters, 512 );
-    std::copy_n( data, copied, dataArray + 1 );
-    std::copy_n( lengths, copied, lengthsArray + 1 );
+    std::copy_n( data, numParameters, dataArray + 1 );
+    std::copy_n( lengths, numParameters, lengthsArray + 1 );
     return TCPInterface::SendList( dataArray, lengthsArray, numParameters + 1, systemAddress, broadcast );
 }
 void PacketizedTCP::PushNotificationsToQueues( void )

@@ -699,6 +699,11 @@ application does move messages above 33.8 MiB, it has to chunk them itself — w
 already doing implicitly, and now finds out synchronously instead of by having the far end
 drop every piece.
 
+**`PacketizedTCP::SendList` takes at most 512 parts.** With more it returns false and sends
+nothing. Stock wrote the 512th part one entry past its stack arrays, and with more it sent
+whatever lay past them as well. If your application passes more, join some of them first, or
+call `Send` with the whole message.
+
 ### What a System can make a Peer hold while Messages are incomplete
 
 Stock held, for as long as a connection lived, whatever a System sent that could not yet be
