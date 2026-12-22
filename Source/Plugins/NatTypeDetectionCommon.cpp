@@ -159,7 +159,7 @@ RakNetSocket2* CreateNonblockingSocketOnSameHost( RakNetSocket2* peerSocket, RNS
         }
     }
 
-    char str[64];
+    char str[SystemAddress::STRING_BUFFER_SIZE];
     bindAddress.ToString( false, str );
     return CreateNonblockingBoundSocket( str, eventHandler );
 }

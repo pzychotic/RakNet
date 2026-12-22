@@ -399,7 +399,7 @@ void UDPProxyCoordinator::OnForwardingReplyFromServerToCoordinator( Packet* pack
 
     if( serverPublicIp.empty() )
     {
-        char serverIP[64];
+        char serverIP[SystemAddress::STRING_BUFFER_SIZE];
         packet->systemAddress.ToString( false, serverIP );
         serverPublicIp = serverIP;
     }

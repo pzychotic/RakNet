@@ -152,9 +152,9 @@ void CommandParserInterface::ReturnResult( char* res, const char* command, Trans
 }
 void CommandParserInterface::ReturnResult( SystemAddress res, const char* command, TransportInterface* transport, const SystemAddress& systemAddress )
 {
-    char addr[128];
+    char addr[SystemAddress::STRING_BUFFER_SIZE];
     systemAddress.ToString( false, addr );
-    char addr2[128];
+    char addr2[SystemAddress::STRING_BUFFER_SIZE];
     res.ToString( false, addr2 );
     transport->Send( systemAddress, "%s returned %s %s:%i\r\n", command, addr, addr2, res.GetPort() );
 }

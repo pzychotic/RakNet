@@ -4,6 +4,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <cstring>
+#include <string>
 
 /*
 Formatting only: no sockets, no peers, nothing that sleeps. SystemAddress::ToString
@@ -12,10 +13,7 @@ log line and every Catch2 failure message in this suite goes through, so it is w
 pinning down on its own rather than only through the network tests.
 
 The regression these cover: ToString( true, dest ) once wrote the port at dest[0],
-over the IP it had just written, so "192.168.1.5|1234" came out as "1234". The
-buffer sizes below match the contract the header states - dest must hold the
-output - measured against the static buffers the const char* overload uses,
-22 + 5 + 1.
+over the IP it had just written, so "192.168.1.5|1234" came out as "1234".
 
 Nothing here opens a socket, but the conversions underneath do: the two-argument
 SystemAddress constructor reaches inet_addr and ToString reaches inet_ntoa, both of
@@ -28,9 +26,26 @@ using namespace RakNet;
 
 namespace {
 
-// The same size ToString( bool, char ) gives its own rotating buffers in the
-// IPv4 build: longest dotted quad, delineator, five port digits, terminator.
-using AddressBuffer = char[22 + 5 + 1];
+using AddressBuffer = char[SystemAddress::STRING_BUFFER_SIZE];
+
+#if RAKNET_SUPPORT_IPV6 == 1
+
+// What ToString( writePort, dest ) writes, checking that it stays within
+// STRING_BUFFER_SIZE.
+std::string WrittenBy( const SystemAddress& address, bool writePort )
+{
+    constexpr size_t kGuardSize = 64;
+    constexpr char kUnwritten = '#';
+    char dest[SystemAddress::STRING_BUFFER_SIZE + kGuardSize];
+    std::memset( dest, kUnwritten, sizeof( dest ) );
+    address.ToString( writePort, dest );
+
+    const std::string guard( dest + SystemAddress::STRING_BUFFER_SIZE, kGuardSize );
+    CHECK( guard == std::string( kGuardSize, kUnwritten ) );
+    return dest;
+}
+
+#endif
 
 } // namespace
 
@@ -109,4 +124,34 @@ TEST_CASE( "AddressOrGUID::ToString forwards to the address it holds", "[address
     addressOrGuid.ToString( true, dest );
 
     CHECK( std::strcmp( dest, "192.168.1.5|1234" ) == 0 );
+}
+
+TEST_CASE( "SystemAddress::ToString writes an IPv6 address with no zeros to compress", "[address]" )
+{
+#if RAKNET_SUPPORT_IPV6 == 1
+    WinsockScope winsock;
+    const SystemAddress address( "2001:db8:1234:5678:9abc:def0:1234:5678", 65535 );
+
+    CHECK( WrittenBy( address, true ) == "2001:db8:1234:5678:9abc:def0:1234:5678|65535" );
+    CHECK( WrittenBy( address, false ) == "2001:db8:1234:5678:9abc:def0:1234:5678" );
+    CHECK( std::string( address.ToString() ) == "2001:db8:1234:5678:9abc:def0:1234:5678|65535" );
+#else
+    SKIP( "RAKNET_SUPPORT_IPV6 is 0, so SystemAddress has no AF_INET6 member." );
+#endif
+}
+
+TEST_CASE( "SystemAddress::ToString writes the zone of a long link-local address", "[address]" )
+{
+#if RAKNET_SUPPORT_IPV6 == 1
+    WinsockScope winsock;
+    SystemAddress address( "fe80:1234:5678:9abc:def0:1234:5678:9abc", 65535 );
+    // No interface has this index, so the zone is written as a number.
+    address.address.addr6.sin6_scope_id = 4294967295u;
+
+    CHECK( WrittenBy( address, true ) == "fe80:1234:5678:9abc:def0:1234:5678:9abc%4294967295|65535" );
+    CHECK( WrittenBy( address, false ) == "fe80:1234:5678:9abc:def0:1234:5678:9abc%4294967295" );
+    CHECK( std::string( address.ToString() ) == "fe80:1234:5678:9abc:def0:1234:5678:9abc%4294967295|65535" );
+#else
+    SKIP( "RAKNET_SUPPORT_IPV6 is 0, so SystemAddress has no AF_INET6 member." );
+#endif
 }

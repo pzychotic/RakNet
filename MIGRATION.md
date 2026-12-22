@@ -31,6 +31,7 @@ behaviour, mostly at runtime, and each says when it can also stop a build.
 - [Calls given a host that doesn't parse send nothing](#calls-given-a-host-that-doesnt-parse-send-nothing)
 - [`TCPInterface::Start` fails when it can't listen](#tcpinterfacestart-fails-when-it-cant-listen)
 - [A non-blocking `TCPInterface::Connect` returns the address it is connecting to](#a-non-blocking-tcpinterfaceconnect-returns-the-address-it-is-connecting-to)
+- [`SystemAddress::ToString` needs a 68-byte buffer](#systemaddresstostring-needs-a-68-byte-buffer)
 - [Numbers in strings are read whole](#numbers-in-strings-are-read-whole)
 - [`BitStream` reads warn when their result is ignored](#bitstream-reads-warn-when-their-result-is-ignored)
 - [`Startup` and `Connect` results warn when ignored](#startup-and-connect-results-warn-when-ignored)
@@ -1210,6 +1211,24 @@ report of an accepted one may already be queued when `Connect` returns.
 A caller that took a result other than `UNASSIGNED_SYSTEM_ADDRESS` from a non-blocking call
 to mean "connected" now sees it before the connection is open. Wait for
 `HasCompletedConnectionAttempt` instead.
+
+## `SystemAddress::ToString` needs a 68-byte buffer
+
+**Give `ToString( writePort, dest )` a buffer of `SystemAddress::STRING_BUFFER_SIZE`
+characters**, here and in `AddressOrGUID`. It holds the longest IPv6 address, a zone, the
+port and the terminator, and is the same in both builds:
+
+```cpp
+char ipAddressString[SystemAddress::STRING_BUFFER_SIZE];
+packet->systemAddress.ToString( false, ipAddressString );
+```
+
+Stock's examples, `NatPunchthroughClient` and `Router2` used `char[32]`, which an IPv6
+address with few zeros to compress overruns. In the IPv4 build 32 is still enough.
+
+**On Linux an IPv6 address with a zone is written whole.** Stock allowed the address and
+zone 45 characters between them and wrote an empty string for anything longer, so a buffer
+sized for stock's output can now be too small.
 
 ## Numbers in strings are read whole
 

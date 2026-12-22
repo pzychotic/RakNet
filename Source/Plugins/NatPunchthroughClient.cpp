@@ -239,7 +239,7 @@ void NatPunchthroughClient::Update( void )
             {
                 if( natPunchthroughDebugInterface )
                 {
-                    char ipAddressString[32];
+                    char ipAddressString[SystemAddress::STRING_BUFFER_SIZE];
                     sp.targetAddress.ToString( true, ipAddressString );
                     char guidString[128];
                     sp.targetGuid.ToString( guidString );
@@ -263,7 +263,7 @@ void NatPunchthroughClient::Update( void )
             {
                 if( natPunchthroughDebugInterface )
                 {
-                    char ipAddressString[32];
+                    char ipAddressString[SystemAddress::STRING_BUFFER_SIZE];
                     sp.targetAddress.ToString( true, ipAddressString );
                     char guidString[128];
                     sp.targetGuid.ToString( guidString );
@@ -305,7 +305,7 @@ void NatPunchthroughClient::OnPunchthroughFailure( void )
     {
         if( natPunchthroughDebugInterface )
         {
-            char ipAddressString[32];
+            char ipAddressString[SystemAddress::STRING_BUFFER_SIZE];
             sp.targetAddress.ToString( true, ipAddressString );
             char guidString[128];
             sp.targetGuid.ToString( guidString );
@@ -323,7 +323,7 @@ void NatPunchthroughClient::OnPunchthroughFailure( void )
     {
         if( natPunchthroughDebugInterface )
         {
-            char ipAddressString[32];
+            char ipAddressString[SystemAddress::STRING_BUFFER_SIZE];
             sp.targetAddress.ToString( true, ipAddressString );
             char guidString[128];
             sp.targetGuid.ToString( guidString );
@@ -343,7 +343,7 @@ void NatPunchthroughClient::OnPunchthroughFailure( void )
     {
         if( natPunchthroughDebugInterface )
         {
-            char ipAddressString[32];
+            char ipAddressString[SystemAddress::STRING_BUFFER_SIZE];
             sp.targetAddress.ToString( true, ipAddressString );
             char guidString[128];
             sp.targetGuid.ToString( guidString );
@@ -357,7 +357,7 @@ void NatPunchthroughClient::OnPunchthroughFailure( void )
 
     if( natPunchthroughDebugInterface )
     {
-        char ipAddressString[32];
+        char ipAddressString[SystemAddress::STRING_BUFFER_SIZE];
         sp.targetAddress.ToString( true, ipAddressString );
         char guidString[128];
         sp.targetGuid.ToString( guidString );
@@ -455,7 +455,7 @@ PluginReceiveResult NatPunchthroughClient::OnReceive( Packet* packet )
             if( sessionId != sp.sessionId )
                 break;
 
-            char ipAddressString[32];
+            char ipAddressString[SystemAddress::STRING_BUFFER_SIZE];
             packet->systemAddress.ToString( true, ipAddressString );
             // sp.targetGuid==packet->guid is because the internal IP addresses reported may include loopbacks not reported by RakPeer::IsLocalIP()
             if( packet->data[1] == ID_NAT_ESTABLISH_UNIDIRECTIONAL && sp.targetGuid == packet->guid )
@@ -670,7 +670,7 @@ void NatPunchthroughClient::OnConnectAtTime( Packet* packet )
     {
         SystemAddress id;
         bs.Read(id);
-        char str[32];
+        char str[SystemAddress::STRING_BUFFER_SIZE];
         id.ToString(false,str);
         if (rakPeerInterface->IsLocalIP(str)==false)
             sp.internalIds[k++]=id;
@@ -700,7 +700,7 @@ void NatPunchthroughClient::SendTTL( const SystemAddress& sa )
     if( sa.GetPort() == 0 )
         return;
 
-    char ipAddressString[32];
+    char ipAddressString[SystemAddress::STRING_BUFFER_SIZE];
     sa.ToString( false, ipAddressString );
     // TTL of 1 doesn't get past the router, 2 might hit the other system on a LAN
     // The datagram only opens the router, and the attempt goes on whether it went out or not.
@@ -751,7 +751,7 @@ void NatPunchthroughClient::SendOutOfBand( SystemAddress sa, MessageID oobId )
     //  RakAssert(sp.sessionId<100);
     if( oobId == ID_NAT_ESTABLISH_BIDIRECTIONAL )
         oob.Write( sa.GetPort() );
-    char ipAddressString[32];
+    char ipAddressString[SystemAddress::STRING_BUFFER_SIZE];
     sa.ToString( false, ipAddressString );
     // SendOutOfBand refuses only a stopped Peer or a host that doesn't parse, and this host is an address.
     std::ignore = rakPeerInterface->SendOutOfBand( (const char*)ipAddressString, sa.GetPort(), (const char*)oob.GetData(), oob.GetNumberOfBytesUsed() );

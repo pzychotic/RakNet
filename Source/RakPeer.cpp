@@ -1893,7 +1893,7 @@ const char* RakPeer::GetLocalIP( unsigned int index )
         FillIPList();
     }
 
-    thread_local char str[128];
+    thread_local char str[SystemAddress::STRING_BUFFER_SIZE];
     str[0] = 0;
     if( index >= MAXIMUM_NUMBER_OF_INTERNAL_IDS )
         return str;
@@ -1927,7 +1927,7 @@ bool RakPeer::IsLocalIP( const char* ip )
     const auto internalIDs = CopyIPList();
     const auto assignedEnd = AssignedEnd( internalIDs.begin(), internalIDs.end() );
     return std::any_of( internalIDs.begin(), assignedEnd, [&]( const SystemAddress& internalID ) {
-        char str[128];
+        char str[SystemAddress::STRING_BUFFER_SIZE];
         internalID.ToString( false, str );
         return strcmp( ip, str ) == 0;
     } );
@@ -3657,7 +3657,7 @@ void RakPeer::GenerateGUID( void )
 // --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 bool ProcessOfflineNetworkPacket( SystemAddress systemAddress, const char* data, const int length, RakPeer* rakPeer, RakNetSocket2* rakNetSocket, bool* isOfflineMessage, RakNet::TimeUS timeRead )
 {
-    char str1[64];
+    char str1[SystemAddress::STRING_BUFFER_SIZE];
     systemAddress.ToString( false, str1 );
     if( rakPeer->IsBanned( str1 ) )
     {
@@ -4533,7 +4533,7 @@ bool RakPeer::RunUpdateCycleBody( BitStream& updateBitStream )
                     bitStream.Write( (MessageID)RAKNET_PROTOCOL_VERSION );
                     bitStream.PadWithZeroToByteLength( mtuSizes[MTUSizeIndex] - UDP_HEADER_SIZE );
 
-                    char str[256];
+                    char str[SystemAddress::STRING_BUFFER_SIZE];
                     rcs->systemAddress.ToString( true, str );
 
                     //RAKNET_DEBUG_PRINTF("%i:IOCR, ", __LINE__);
@@ -4738,7 +4738,7 @@ bool RakPeer::RunUpdateCycleBody( BitStream& updateBitStream )
                     RAKNET_DEBUG_PRINTF( "Temporarily banning %i:%i for sending nonsense data\n", systemAddress );
 #endif
 
-                    char str1[64];
+                    char str1[SystemAddress::STRING_BUFFER_SIZE];
                     systemAddress.ToString( false, str1 );
                     AddToBanList( str1, remoteSystem->reliabilityLayer.GetTimeoutTime() );
 

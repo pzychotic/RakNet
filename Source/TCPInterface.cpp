@@ -560,7 +560,7 @@ SystemAddress TCPInterface::Connect( const char* host, unsigned short remotePort
     if( block )
     {
         systemAddress.systemIndex = (SystemIndex)newRemoteClientIndex;
-        char buffout[128];
+        char buffout[SystemAddress::STRING_BUFFER_SIZE];
         systemAddress.ToString( false, buffout );
 
         __TCPSOCKET__ sockfd = SocketConnect( buffout, remotePort, socketFamily, bindAddress );
@@ -1176,7 +1176,7 @@ void ConnectionAttemptLoop( void* arg )
     strcpy( bindAddress, s->bindAddress );
     s.reset();
 
-    char str1[64];
+    char str1[SystemAddress::STRING_BUFFER_SIZE];
     systemAddress.ToString( false, str1 );
     __TCPSOCKET__ sockfd = tcpInterface->SocketConnect( str1, systemAddress.GetPort(), socketFamily, bindAddress );
     if( sockfd == INVALID_SOCKET )

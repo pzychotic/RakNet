@@ -209,7 +209,7 @@ void MessageFilter::OnInvalidMessage( FilterSet* filterSet, AddressOrGUID system
         filterSet->invalidMessageCallback( rakPeerInterface, systemAddress, filterSet->filterSetID, filterSet->disallowedCallbackUserData, messageID );
     if( filterSet->banOnDisallowedMessage && rakPeerInterface )
     {
-        char str1[64];
+        char str1[SystemAddress::STRING_BUFFER_SIZE];
         systemAddress.systemAddress.ToString( false, str1 );
         rakPeerInterface->AddToBanList( str1, filterSet->disallowedMessageBanTimeMS );
     }
@@ -262,7 +262,7 @@ void MessageFilter::Update( void )
 
             if( banOnFilterTimeExceed && rakPeerInterface )
             {
-                char str1[64];
+                char str1[SystemAddress::STRING_BUFFER_SIZE];
                 key.ToString( false, str1 );
                 rakPeerInterface->AddToBanList( str1, timeExceedBanTimeMS );
             }

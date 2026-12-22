@@ -80,7 +80,7 @@ public:
     /// bs.Read(endpointGuid);
     /// unsigned short sourceToDestPort;
     /// bs.Read(sourceToDestPort);
-    /// char ipAddressString[32];
+    /// char ipAddressString[SystemAddress::STRING_BUFFER_SIZE];
     /// packet->systemAddress.ToString(false, ipAddressString);
     /// rakPeerInterface->EstablishRouting(ipAddressString, sourceToDestPort, 0,0);
     ///

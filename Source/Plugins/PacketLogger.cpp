@@ -90,7 +90,7 @@ void PacketLogger::FormatLine(
     char* into, const char* dir, const char* type, unsigned int reliableMessageNumber, unsigned int frame, const char* idToPrint, const BitSize_t bitLen, unsigned long long time, const SystemAddress& local, const SystemAddress& remote,
     unsigned int splitPacketId, unsigned int splitPacketIndex, unsigned int splitPacketCount, unsigned int orderingIndex )
 {
-    char str1[64], str2[62];
+    char str1[SystemAddress::STRING_BUFFER_SIZE], str2[SystemAddress::STRING_BUFFER_SIZE];
     local.ToString( true, str1 );
     remote.ToString( true, str2 );
     char localtime[128];
@@ -157,7 +157,7 @@ void PacketLogger::OnAck( unsigned int messageNumber, SystemAddress remoteSystem
         return;
 
     char str[1024];
-    char str1[64], str2[62];
+    char str1[SystemAddress::STRING_BUFFER_SIZE], str2[SystemAddress::STRING_BUFFER_SIZE];
     SystemAddress localSystemAddress = rakPeerInterface->GetExternalID( remoteSystemAddress );
     localSystemAddress.ToString( true, str1 );
     remoteSystemAddress.ToString( true, str2 );
@@ -170,7 +170,7 @@ void PacketLogger::OnAck( unsigned int messageNumber, SystemAddress remoteSystem
 void PacketLogger::OnPushBackPacket( const char* data, const BitSize_t bitsUsed, SystemAddress remoteSystemAddress )
 {
     char str[1024];
-    char str1[64], str2[62];
+    char str1[SystemAddress::STRING_BUFFER_SIZE], str2[SystemAddress::STRING_BUFFER_SIZE];
     SystemAddress localSystemAddress = rakPeerInterface->GetExternalID( remoteSystemAddress );
     localSystemAddress.ToString( true, str1 );
     remoteSystemAddress.ToString( true, str2 );
@@ -228,7 +228,7 @@ void PacketLogger::WriteLog( const char* str )
 void PacketLogger::WriteMiscellaneous( const char* type, const char* msg )
 {
     char str[1024];
-    char str1[64];
+    char str1[SystemAddress::STRING_BUFFER_SIZE];
     SystemAddress localSystemAddress = rakPeerInterface->GetInternalID();
     localSystemAddress.ToString( true, str1 );
     RakNet::TimeMS time = RakNet::GetTimeMS();

@@ -418,7 +418,7 @@ void UDPProxyClient::OnPingServers( Packet* packet )
     psg->sata = sata;
     psg->startPingTime = RakNet::GetTimeMS();
     psg->coordinatorAddressForPings = packet->systemAddress;
-    char ipStr[64];
+    char ipStr[SystemAddress::STRING_BUFFER_SIZE];
     for( const SystemAddress& server : servers )
     {
         psg->serversToPing.emplace_back( ServerWithPing{ DEFAULT_UNRESPONSIVE_PING_TIME_COORDINATOR, server } );

@@ -172,6 +172,10 @@ struct RAK_DLL_EXPORT SystemAddress
     /// \return If was set to 127.0.0.1 or ::1
     bool IsLoopback( void ) const;
 
+    /// The size of a buffer that holds anything ToString() writes, in either build: the longest
+    /// IPv6 address (45), '%' and a zone (15), the port delineator, the port (5) and the terminator.
+    static constexpr size_t STRING_BUFFER_SIZE = 45 + 1 + 15 + 1 + 5 + 1;
+
     // Return the systemAddress as a string in the format <IP>|<Port>
     // Returns a static string
     // NOT THREADSAFE
@@ -179,7 +183,7 @@ struct RAK_DLL_EXPORT SystemAddress
     const char* ToString( bool writePort = true, char portDelineator = '|' ) const;
 
     // Return the systemAddress as a string in the format <IP>|<Port>
-    // dest must be large enough to hold the output
+    // dest must hold STRING_BUFFER_SIZE characters
     // portDelineator should not be '.', ':', '%', '-', '/', a number, or a-f
     // THREADSAFE
     void ToString( bool writePort, char* dest, char portDelineator = '|' ) const;
@@ -221,6 +225,7 @@ struct RAK_DLL_EXPORT SystemAddress
     /// Reads the host as FromString() does, but returns false for an IPv6 address.
     bool SetBinaryAddress( const char* str, char portDelineator = ':' );
     /// Old version, for crap platforms that don't support newer socket functions
+    /// dest must hold STRING_BUFFER_SIZE characters
     void ToString_Old( bool writePort, char* dest, char portDelineator = ':' ) const;
 
     /// \internal sockaddr_in6 requires extra data beyond just the IP and port. Copy that extra data from an existing SystemAddress that already has it
@@ -311,6 +316,7 @@ struct RAK_DLL_EXPORT AddressOrGUID
     }
     static unsigned long ToInteger( const AddressOrGUID& aog );
     const char* ToString( bool writePort = true ) const;
+    /// dest must hold SystemAddress::STRING_BUFFER_SIZE characters, which a GUID also fits in
     void ToString( bool writePort, char* dest ) const;
 
     AddressOrGUID() {}

@@ -94,6 +94,10 @@ std::optional<in_addr> ResolveIPv4( const char* name )
     return ip;
 }
 
+// The longest numeric host, the port delineator, a port and the terminator.
+static_assert( SystemAddress::STRING_BUFFER_SIZE == MaxNumericHostLength + 1 + 5 + 1 );
+static_assert( SystemAddress::STRING_BUFFER_SIZE >= sizeof( "UNASSIGNED_SYSTEM_ADDRESS" ) );
+
 } // namespace
 
 const char* IPV6_LOOPBACK = "::1";
@@ -321,11 +325,7 @@ void SystemAddress::ToString_Old( bool writePort, char* dest, char portDelineato
 const char* SystemAddress::ToString( bool writePort, char portDelineator ) const
 {
     static unsigned char strIndex = 0;
-#if RAKNET_SUPPORT_IPV6 == 1
-    static char str[8][INET6_ADDRSTRLEN + 5 + 1];
-#else
-    static char str[8][22 + 5 + 1];
-#endif
+    static char str[8][STRING_BUFFER_SIZE];
 
     unsigned char lastStrIndex = strIndex;
     strIndex++;
@@ -335,6 +335,8 @@ const char* SystemAddress::ToString( bool writePort, char portDelineator ) const
 #if RAKNET_SUPPORT_IPV6 == 1
 void SystemAddress::ToString_New( bool writePort, char* dest, char portDelineator ) const
 {
+    // Leaves room for the port, and for a zone, which INET6_ADDRSTRLEN doesn't count on every platform.
+    constexpr size_t hostSize = MaxNumericHostLength + 1;
     int ret;
     (void)ret;
 
@@ -347,11 +349,11 @@ void SystemAddress::ToString_New( bool writePort, char* dest, char portDelineato
 
     if( address.addr4.sin_family == AF_INET )
     {
-        ret = getnameinfo( (struct sockaddr*)&address.addr4, sizeof( struct sockaddr_in ), dest, 22, NULL, 0, NI_NUMERICHOST );
+        ret = getnameinfo( (struct sockaddr*)&address.addr4, sizeof( struct sockaddr_in ), dest, hostSize, NULL, 0, NI_NUMERICHOST );
     }
     else
     {
-        ret = getnameinfo( (struct sockaddr*)&address.addr6, sizeof( struct sockaddr_in6 ), dest, INET6_ADDRSTRLEN, NULL, 0, NI_NUMERICHOST );
+        ret = getnameinfo( (struct sockaddr*)&address.addr6, sizeof( struct sockaddr_in6 ), dest, hostSize, NULL, 0, NI_NUMERICHOST );
     }
     if( ret != 0 )
     {
@@ -405,7 +407,7 @@ SystemAddress::SystemAddress( const char* str, unsigned short port )
 
 void SystemAddress::FixForIPVersion( const SystemAddress& boundAddressToSocket )
 {
-    char str[128];
+    char str[SystemAddress::STRING_BUFFER_SIZE];
     ToString( false, str );
     // TODO - what about 255.255.255.255?
     if( strcmp( str, IPV6_LOOPBACK ) == 0 )
