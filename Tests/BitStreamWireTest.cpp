@@ -508,3 +508,79 @@ TEST_CASE( "Types with their own encoding read fixed bytes", "[bitstream]" )
         CHECK( compressedDeltaStream.GetNumberOfUnreadBits() == 7 );
     }
 }
+
+TEST_CASE( "A delta read of an empty stream fails and leaves the value alone", "[bitstream]" )
+{
+    BitStream empty;
+    uint16_t u16 = 0x1234;
+    float f = 0.25f;
+
+    CHECK_FALSE( empty.ReadDelta( u16 ) );
+    CHECK_FALSE( empty.ReadDelta( f ) );
+    CHECK_FALSE( empty.ReadCompressedDelta( u16 ) );
+    CHECK_FALSE( empty.ReadCompressedDelta( f ) );
+
+    CHECK( u16 == 0x1234 );
+    CHECK( f == 0.25f );
+}
+
+TEST_CASE( "A delta read takes a value only after a set changed bit", "[bitstream]" )
+{
+    SECTION( "Clear: the read succeeds, takes one bit and leaves the value alone" )
+    {
+        unsigned char unchangedWire[] = { 0x00 };
+        BitStream bs( unchangedWire, sizeof( unchangedWire ), false );
+        uint16_t u16 = 0x1234;
+        float f = 0.25f;
+
+        CHECK( bs.ReadDelta( u16 ) );
+        CHECK( bs.ReadDelta( f ) );
+        CHECK( bs.ReadCompressedDelta( u16 ) );
+        CHECK( bs.ReadCompressedDelta( f ) );
+
+        CHECK( bs.GetNumberOfUnreadBits() == 4 );
+        CHECK( u16 == 0x1234 );
+        CHECK( f == 0.25f );
+    }
+
+    SECTION( "Set: the value follows" )
+    {
+        // The changed bit, then the value one bit off the byte boundary.
+        unsigned char u16Wire[] = { 0x80, 0x81, 0x00 };
+        unsigned char floatWire[] = { 0x9F, 0x80, 0x00, 0x00, 0x00 };
+        // The changed bit, a bit for a zero high nibble, then the low nibble.
+        unsigned char compressedU8Wire[] = { 0xD4 };
+        unsigned char compressedFloatWire[] = { 0xDF, 0xFF, 0x80 };
+
+        BitStream u16Stream( u16Wire, sizeof( u16Wire ), false );
+        uint16_t u16 = 0;
+        CHECK( u16Stream.ReadDelta( u16 ) );
+        CHECK( u16 == 0x0102 );
+
+        BitStream floatStream( floatWire, sizeof( floatWire ), false );
+        float f = 0;
+        CHECK( floatStream.ReadDelta( f ) );
+        CHECK( f == 0.5f );
+
+        BitStream compressedU8Stream( compressedU8Wire, sizeof( compressedU8Wire ), false );
+        uint8_t u8 = 0;
+        CHECK( compressedU8Stream.ReadCompressedDelta( u8 ) );
+        CHECK( u8 == 5 );
+
+        BitStream compressedFloatStream( compressedFloatWire, sizeof( compressedFloatWire ), false );
+        f = 0;
+        CHECK( compressedFloatStream.ReadCompressedDelta( f ) );
+        CHECK( f == 0xBFFF / 32767.5f - 1.0f );
+    }
+
+    SECTION( "Set, but the value is missing: the read fails" )
+    {
+        BitStream bs;
+        bs.Write1();
+        uint16_t u16 = 0x1234;
+        CHECK_FALSE( bs.ReadDelta( u16 ) );
+        bs.ResetReadPointer();
+        CHECK_FALSE( bs.ReadCompressedDelta( u16 ) );
+        CHECK( u16 == 0x1234 );
+    }
+}

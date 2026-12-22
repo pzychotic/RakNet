@@ -1358,11 +1358,9 @@ inline bool BitStream::ReadDelta( templateType& outTemplateVar )
     else
     {
         bool dataWritten;
-        bool success;
-        success = Read( dataWritten );
-        if( dataWritten )
-            success = Read( outTemplateVar );
-        return success;
+        if( !Read( dataWritten ) )
+            return false;
+        return !dataWritten || Read( outTemplateVar );
     }
 }
 
@@ -1437,11 +1435,9 @@ inline bool BitStream::ReadCompressedDelta( templateType& outTemplateVar )
     else
     {
         bool dataWritten;
-        bool success;
-        success = Read( dataWritten );
-        if( dataWritten )
-            success = ReadCompressed( outTemplateVar );
-        return success;
+        if( !Read( dataWritten ) )
+            return false;
+        return !dataWritten || ReadCompressed( outTemplateVar );
     }
 }
 
