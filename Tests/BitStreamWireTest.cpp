@@ -1,7 +1,9 @@
 #include "BitStream.h"
+#include "RakAssert.h"
 #include "RakMemoryOverride.h"
 #include "StringCompressorScope.h"
 
+#include <catch2/catch_template_test_macros.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include <cmath>
@@ -23,6 +25,40 @@ its range ends; the asserts in the writers bound how far outside a test may go.
 using namespace RakNet;
 
 namespace {
+
+/// Counts rakMalloc_Ex calls while in scope. Global, so only for a case that runs no Peer.
+class CountedMalloc
+{
+public:
+    CountedMalloc()
+    {
+        RakAssert( s_previous == nullptr );
+        s_calls = 0;
+        s_previous = GetMalloc_Ex();
+        SetMalloc_Ex( &Count );
+    }
+
+    ~CountedMalloc()
+    {
+        SetMalloc_Ex( s_previous );
+        s_previous = nullptr;
+    }
+
+    CountedMalloc( const CountedMalloc& ) = delete;
+    CountedMalloc& operator=( const CountedMalloc& ) = delete;
+
+    static int Calls() { return s_calls; }
+
+private:
+    static void* Count( size_t size, const char* file, unsigned int line )
+    {
+        ++s_calls;
+        return s_previous( size, file, line );
+    }
+
+    static inline void* ( *s_previous )( size_t, const char*, unsigned int ) = nullptr;
+    static inline int s_calls = 0;
+};
 
 std::vector<int> Bytes( const BitStream& bs )
 {
@@ -241,6 +277,73 @@ TEST_CASE( "ReadAlignedBytesSafe reads at most the maximum bytes", "[bitstream]"
         CHECK( std::vector<char>( buffer, buffer + allocatedLength ) == std::vector<char>( read, read + length ) );
         rakFree_Ex( buffer, _FILE_AND_LINE_ );
     }
+}
+
+TEMPLATE_TEST_CASE( "ReadAlignedBytesSafeAlloc returns no buffer when the read fails", "[bitstream]", int, unsigned int )
+{
+    const unsigned char payload[10] = {};
+    BitStream bs;
+
+    SECTION( "fewer bytes than the length claims" )
+    {
+        bs.WriteCompressed( 100u );
+        bs.WriteAlignedBytes( payload, sizeof( payload ) );
+    }
+
+    SECTION( "the stream ends inside the byte the data would align past" )
+    {
+        bs.WriteCompressed( 100u );
+        bs.Write1();
+    }
+
+    SECTION( "no length" )
+    {
+    }
+
+    // A buffer from an earlier read: freed on entry, and not handed back.
+    char* buffer = (char*)rakMalloc_Ex( 4, _FILE_AND_LINE_ );
+    TestType length = 4;
+    bool read;
+    int allocations;
+    {
+        CountedMalloc counted;
+        read = bs.ReadAlignedBytesSafeAlloc( &buffer, length, 200 );
+        allocations = CountedMalloc::Calls();
+    }
+
+    CHECK_FALSE( read );
+    CHECK( buffer == nullptr );
+    CHECK( length == 0 );
+    CHECK( allocations == 0 );
+    rakFree_Ex( buffer, _FILE_AND_LINE_ );
+}
+
+TEST_CASE( "ReadAlignedBytesSafeAlloc refuses a length whose bit count wraps", "[bitstream]" )
+{
+    const unsigned char payload[10] = {};
+    BitStream bs;
+    bs.WriteCompressed( 0x20000001u ); // 8 bits, once multiplied by 8 in 32 bits
+    bs.WriteAlignedBytes( payload, sizeof( payload ) );
+
+    char* buffer = nullptr;
+    unsigned int length = 0;
+    CHECK_FALSE( bs.ReadAlignedBytesSafeAlloc( &buffer, length, 0xFFFFFFFFu ) );
+    CHECK( buffer == nullptr );
+    CHECK( length == 0 );
+    rakFree_Ex( buffer, _FILE_AND_LINE_ );
+}
+
+TEMPLATE_TEST_CASE( "ReadAlignedBytesSafeAlloc reads a zero length as a null buffer", "[bitstream]", int, unsigned int )
+{
+    BitStream bs;
+    bs.WriteAlignedBytesSafe( "", 0, 4 );
+
+    char* buffer = (char*)rakMalloc_Ex( 4, _FILE_AND_LINE_ );
+    TestType length = 4;
+    CHECK( bs.ReadAlignedBytesSafeAlloc( &buffer, length, 4 ) );
+    CHECK( buffer == nullptr );
+    CHECK( length == 0 );
+    rakFree_Ex( buffer, _FILE_AND_LINE_ );
 }
 
 TEST_CASE( "WriteOrthMatrix takes a negative trace sum as zero", "[bitstream]" )

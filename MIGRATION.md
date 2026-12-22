@@ -1316,6 +1316,12 @@ went on with whatever the unread fields held: an uninitialized hash in
 `RakPeer` echoes in the connection handshake. A conforming System never sends one.
 `NatPunchthroughClient::OnFailureNotification`, a protected member nothing called, is gone.
 
+**A failed `ReadAlignedBytesSafeAlloc` returns no buffer.** Stock allocated the length the
+stream claimed before checking that the bytes were there, and on a short stream returned
+false with an unfilled buffer for you to free. Now `*outByteArray` is null and `inputLength`
+is 0 on every failure, and nothing is allocated for a short stream. Code that frees the
+buffer after a failure still works, since `rakFree_Ex` takes a null pointer.
+
 ## `Startup` and `Connect` results warn when ignored
 
 **`StartupResult`, `ConnectionAttemptResult`, `UDPForwarderResult`, `RNS2BindResult` and

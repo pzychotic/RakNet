@@ -736,9 +736,12 @@ public:
     [[nodiscard]] bool ReadAlignedBytesSafe( char* inOutByteArray, int& inputLength, const int maxBytesToRead );
     [[nodiscard]] bool ReadAlignedBytesSafe( char* inOutByteArray, unsigned int& inputLength, const unsigned int maxBytesToRead );
 
-    /// \brief Same as ReadAlignedBytesSafe() but allocates the memory for you using new, rather than assuming it is safe to write to
-    /// \param[in] outByteArray outByteArray will be deleted if it is not a pointer to 0
-    /// \return true on success, false on failure.
+    /// \brief Same as ReadAlignedBytesSafe() but allocates the memory for you using rakMalloc_Ex, rather than assuming it is safe to write to
+    /// \param[in,out] outByteArray Freed with rakFree_Ex on entry if it is not a pointer to 0. On success, the bytes read, for you
+    /// to free with rakFree_Ex, or 0 if there were none. On failure, 0: there is nothing to free.
+    /// \param[out] inputLength The number of bytes read, 0 on failure
+    /// \param[in] maxBytesToRead Maximum number of bytes to read
+    /// \return true on success, false on failure, including when the stream holds fewer bytes than its length claims.
     [[nodiscard]] bool ReadAlignedBytesSafeAlloc( char** outByteArray, int& inputLength, const unsigned int maxBytesToRead );
     [[nodiscard]] bool ReadAlignedBytesSafeAlloc( char** outByteArray, unsigned int& inputLength, const unsigned int maxBytesToRead );
 

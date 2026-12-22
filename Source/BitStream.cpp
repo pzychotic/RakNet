@@ -379,10 +379,23 @@ bool BitStream::ReadAlignedBytesSafeAlloc( char** outByteArray, unsigned int& in
     rakFree_Ex( *outByteArray, _FILE_AND_LINE_ );
     *outByteArray = 0;
     if( ReadCompressed( inputLength ) == false )
+    {
+        inputLength = 0;
         return false;
+    }
     inputLength = std::min<unsigned int>( inputLength, maxBytesToRead );
     if( inputLength == 0 )
         return true;
+
+    // The length is untrusted, so nothing is allocated for bytes that are not there.
+    // Aligning can step past the end. Counted in bytes, since the length in bits can wrap.
+    AlignReadToByteBoundary();
+    if( readOffset > numberOfBitsUsed || inputLength > GetNumberOfUnreadBits() >> 3 )
+    {
+        inputLength = 0;
+        return false;
+    }
+
     *outByteArray = (char*)rakMalloc_Ex( (size_t)inputLength, _FILE_AND_LINE_ );
     return ReadAlignedBytes( (unsigned char*)*outByteArray, inputLength );
 }
