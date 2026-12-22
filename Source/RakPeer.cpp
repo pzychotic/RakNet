@@ -4705,19 +4705,17 @@ bool RakPeer::RunUpdateCycleBody( BitStream& updateBitStream )
 
         while( bitSize > 0 )
         {
-            // These types are for internal use and should never arrive from a network packet
-            if( data[0] == ID_CONNECTION_ATTEMPT_FAILED )
-            {
-                RakAssert( 0 );
-                bitSize = 0;
-                continue;
-            }
-
             // Fast and easy - just use the data that was returned
             byteSize = BitsToBytes( bitSize );
 
+            // A Peer generates this ID only for itself, but the far side can put any ID on the
+            // wire. Dropped, whatever the connection's mode, and the connection stays open.
+            if( data[0] == ID_CONNECTION_ATTEMPT_FAILED )
+            {
+                rakFree_Ex( data, _FILE_AND_LINE_ );
+            }
             // For unknown senders we only accept a few specific packets
-            if( remoteSystem->connectMode == RemoteSystemStruct::UNVERIFIED_SENDER )
+            else if( remoteSystem->connectMode == RemoteSystemStruct::UNVERIFIED_SENDER )
             {
                 // Nothing gates the message id here on byteSize - every other arm in this
                 // loop carries a length test and this one does not - so a one-byte

@@ -112,6 +112,7 @@ set( RAKNET_TEST_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/ReliabilityLayerByteBudgetTest.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/ReliabilityLayerSendParametersTest.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/ReliableOrderedConvertedTest.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/RemoteConnectionAttemptFailedTest.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/RepeatedNewIncomingConnectionTest.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/ReplacedCallbackTest.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/RerouteTest.cpp
