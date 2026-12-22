@@ -25,6 +25,12 @@ public:
         /// last may be the highest number T holds.
         template<class Visitor>
         void ForEach( Visitor visit ) const;
+
+        /// Calls \a visit with each number of the range that is also in the window, which is the
+        /// \a windowSize numbers from \a windowFirst on and may wrap past the highest number T
+        /// holds. In window order. The cost depends on the window, not on the range.
+        template<class Visitor>
+        void ForEachInWindow( T windowFirst, uint32_t windowSize, Visitor visit ) const;
     };
 
     /// Adds \a number, extending or joining the runs it touches.
@@ -63,6 +69,29 @@ void SequenceRanges<T>::Range::ForEach( Visitor visit ) const
         if( number == last )
             return;
     }
+}
+
+template<class T>
+template<class Visitor>
+void SequenceRanges<T>::Range::ForEachInWindow( T windowFirst, uint32_t windowSize, Visitor visit ) const
+{
+    if( windowSize == 0 )
+        return;
+
+    const auto visitOverlap = [&]( T overlapFirst, T overlapLast ) {
+        const Range overlap{ std::max<T>( first, overlapFirst ), std::min<T>( last, overlapLast ) };
+        if( !( overlap.last < overlap.first ) )
+            overlap.ForEach( visit );
+    };
+
+    const T windowLast = windowFirst + T( windowSize - 1 );
+    if( windowLast < windowFirst )
+    {
+        visitOverlap( windowFirst, T( (uint32_t)-1 ) );
+        visitOverlap( T( 0 ), windowLast );
+    }
+    else
+        visitOverlap( windowFirst, windowLast );
 }
 
 template<class T>

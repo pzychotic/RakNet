@@ -85,34 +85,56 @@ inline void WriteDatagramHeader( BitStream& out, DatagramSequenceNumberType data
     out.Write( datagramNumber );
 }
 
-/// An ACK or NAK datagram's one range, as SequenceRanges::Serialize writes it.
-inline void WriteDatagramNumberRange( BitStream& out, DatagramSequenceNumberType first, DatagramSequenceNumberType last )
+/// Datagram numbers first through last, as an ACK or NAK claims them.
+struct DatagramNumberRange
+{
+    DatagramSequenceNumberType first;
+    DatagramSequenceNumberType last;
+};
+
+/// An ACK or NAK datagram's ranges, as SequenceRanges::Serialize writes them.
+inline void WriteDatagramNumberRanges( BitStream& out, const std::vector<DatagramNumberRange>& ranges )
 {
     out.AlignWriteToByteBoundary();
-    out.Write( (unsigned short)1 ); // number of ranges
-    const bool single = first == last;
-    out.Write( (unsigned char)( single ? 1 : 0 ) );
-    out.Write( first );
-    if( !single )
-        out.Write( last );
+    out.Write( (unsigned short)ranges.size() );
+    for( const DatagramNumberRange& range : ranges )
+    {
+        const bool single = range.first == range.last;
+        out.Write( (unsigned char)( single ? 1 : 0 ) );
+        out.Write( range.first );
+        if( !single )
+            out.Write( range.last );
+    }
+}
+
+/// An ACK datagram for \a ranges, without the B and AS.
+inline void WriteAckDatagram( BitStream& out, const std::vector<DatagramNumberRange>& ranges )
+{
+    out.Write( true );  // isValid
+    out.Write( true );  // isACK
+    out.Write( false ); // hasBAndAS
+    WriteDatagramNumberRanges( out, ranges );
 }
 
 /// An ACK datagram for \a first through \a last, without the B and AS.
 inline void WriteAckDatagram( BitStream& out, DatagramSequenceNumberType first, DatagramSequenceNumberType last )
 {
+    WriteAckDatagram( out, { { first, last } } );
+}
+
+/// A NAK datagram for \a ranges.
+inline void WriteNakDatagram( BitStream& out, const std::vector<DatagramNumberRange>& ranges )
+{
     out.Write( true );  // isValid
-    out.Write( true );  // isACK
-    out.Write( false ); // hasBAndAS
-    WriteDatagramNumberRange( out, first, last );
+    out.Write( false ); // isACK
+    out.Write( true );  // isNAK
+    WriteDatagramNumberRanges( out, ranges );
 }
 
 /// A NAK datagram for \a first through \a last.
 inline void WriteNakDatagram( BitStream& out, DatagramSequenceNumberType first, DatagramSequenceNumberType last )
 {
-    out.Write( true );  // isValid
-    out.Write( false ); // isACK
-    out.Write( true );  // isNAK
-    WriteDatagramNumberRange( out, first, last );
+    WriteNakDatagram( out, { { first, last } } );
 }
 
 inline void WriteWireMessage( BitStream& out, const WireMessage& message )
@@ -258,9 +280,15 @@ public:
     {
         for( CCTimeType elapsed = 0; elapsed < microseconds; elapsed += kTickMicroseconds )
         {
-            m_time += kTickMicroseconds;
-            m_layer.Update( m_socket, m_address, kMTUSize, m_time, 0, m_plugins, m_updateBitStream );
+            Tick( kTickMicroseconds );
         }
+    }
+
+    /// One Update, \a microseconds of simulated time after the last.
+    void Tick( CCTimeType microseconds )
+    {
+        m_time += microseconds;
+        m_layer.Update( m_socket, m_address, kMTUSize, m_time, 0, m_plugins, m_updateBitStream );
     }
 
     /// One Update at the real clock's time, for the few timers the layer reads from the

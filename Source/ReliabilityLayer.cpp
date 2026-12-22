@@ -526,26 +526,27 @@ bool ReliabilityLayer::HandleSocketReceiveFromConnectedPlayer(
                 }
                 return false;
             }
-            range.ForEach( [&]( DatagramSequenceNumberType datagramNumber ) {
-                for( auto it = unreliableWithAckReceiptHistory.begin();  it != unreliableWithAckReceiptHistory.end(); /**/ )
+            const auto isInRange = [&range]( const UnreliableWithAckReceiptNode& node ) {
+                return node.datagramNumber >= range.first && node.datagramNumber <= range.last;
+            };
+            // Against the whole range: a receipt can outlast its datagram's place in the history.
+            for( const UnreliableWithAckReceiptNode& node : unreliableWithAckReceiptHistory )
+            {
+                if( isInRange( node ) )
                 {
-                    if( it->datagramNumber == datagramNumber )
-                    {
-                        InternalPacket* ackReceipt = AllocateInternalPacket();
-                        AllocInternalPacketData( ackReceipt, 5, false, _FILE_AND_LINE_ );
-                        ackReceipt->dataBitLength = BytesToBits( 5 );
-                        ackReceipt->data[0] = (MessageID)ID_SND_RECEIPT_ACKED;
-                        memcpy( ackReceipt->data + sizeof( MessageID ), &it->sendReceiptSerial, sizeof( uint32_t ) );
-                        outputQueue.push_back( ackReceipt );
-
-                        it = unreliableWithAckReceiptHistory.erase( it );
-                    }
-                    else
-                    {
-                        ++it;
-                    }
+                    InternalPacket* ackReceipt = AllocateInternalPacket();
+                    AllocInternalPacketData( ackReceipt, 5, false, _FILE_AND_LINE_ );
+                    ackReceipt->dataBitLength = BytesToBits( 5 );
+                    ackReceipt->data[0] = (MessageID)ID_SND_RECEIPT_ACKED;
+                    memcpy( ackReceipt->data + sizeof( MessageID ), &node.sendReceiptSerial, sizeof( uint32_t ) );
+                    outputQueue.push_back( ackReceipt );
                 }
+            }
+            unreliableWithAckReceiptHistory.erase(
+                std::remove_if( unreliableWithAckReceiptHistory.begin(), unreliableWithAckReceiptHistory.end(), isInRange ),
+                unreliableWithAckReceiptHistory.end() );
 
+            range.ForEachInWindow( datagramHistoryPopCount, static_cast<uint32_t>( datagramHistory.size() ), [&]( DatagramSequenceNumberType datagramNumber ) {
                 CCTimeType whenSent;
                 MessageNumberNode* messageNumberNode = GetMessageNumberNodeByDatagramIndex( datagramNumber, &whenSent );
                 if( messageNumberNode )
@@ -592,7 +593,7 @@ bool ReliabilityLayer::HandleSocketReceiveFromConnectedPlayer(
 
                 return false;
             }
-            range.ForEach( [&]( DatagramSequenceNumberType messageNumber ) {
+            range.ForEachInWindow( datagramHistoryPopCount, static_cast<uint32_t>( datagramHistory.size() ), [&]( DatagramSequenceNumberType messageNumber ) {
                 congestionManager.OnNAK( timeRead, messageNumber );
 
                 // REMOVEME

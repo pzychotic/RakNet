@@ -56,6 +56,17 @@ std::vector<uint32_t> Visited( uint32_t first, uint32_t last )
     return visited;
 }
 
+std::vector<uint32_t> VisitedInWindow( uint32_t first, uint32_t last, uint32_t windowFirst, uint32_t windowSize )
+{
+    std::vector<uint32_t> visited;
+    Ranges::Range{ first, last }.ForEachInWindow( windowFirst, windowSize, [&]( uint24_t number ) {
+        // Stops a visit that runs past the window from filling memory.
+        REQUIRE( visited.size() < 10 );
+        visited.push_back( number );
+    } );
+    return visited;
+}
+
 } // namespace
 
 TEST_CASE( "SequenceRanges visits exactly the numbers in a range", "[sequenceranges]" )
@@ -67,6 +78,40 @@ TEST_CASE( "SequenceRanges visits exactly the numbers in a range", "[sequenceran
     CHECK( Visited( 7, 7 ) == Numbers{ 7 } );
     CHECK( Visited( 0xFFFFFF, 0xFFFFFF ) == Numbers{ 0xFFFFFF } );
     CHECK( Visited( 0xFFFFFD, 0xFFFFFF ) == Numbers{ 0xFFFFFD, 0xFFFFFE, 0xFFFFFF } );
+}
+
+TEST_CASE( "SequenceRanges visits exactly the numbers of a range that are in a window", "[sequenceranges]" )
+{
+    using Numbers = std::vector<uint32_t>;
+
+    // Window 10 to 13.
+    CHECK( VisitedInWindow( 0, 0xFFFFFF, 10, 4 ) == Numbers{ 10, 11, 12, 13 } );
+    CHECK( VisitedInWindow( 11, 12, 10, 4 ) == Numbers{ 11, 12 } );
+    CHECK( VisitedInWindow( 5, 10, 10, 4 ) == Numbers{ 10 } );
+    CHECK( VisitedInWindow( 13, 20, 10, 4 ) == Numbers{ 13 } );
+    CHECK( VisitedInWindow( 0, 9, 10, 4 ).empty() );
+    CHECK( VisitedInWindow( 14, 0xFFFFFF, 10, 4 ).empty() );
+
+    // An empty window.
+    CHECK( VisitedInWindow( 0, 0xFFFFFF, 0, 0 ).empty() );
+    CHECK( VisitedInWindow( 0, 0xFFFFFF, 10, 0 ).empty() );
+
+    // A window that ends at the top number.
+    CHECK( VisitedInWindow( 0, 0xFFFFFF, 0xFFFFFE, 2 ) == Numbers{ 0xFFFFFE, 0xFFFFFF } );
+}
+
+TEST_CASE( "SequenceRanges visits a window that wraps past the top number", "[sequenceranges]" )
+{
+    using Numbers = std::vector<uint32_t>;
+
+    // Window 0xFFFFFD to 2.
+    CHECK( VisitedInWindow( 0, 0xFFFFFF, 0xFFFFFD, 6 ) == Numbers{ 0xFFFFFD, 0xFFFFFE, 0xFFFFFF, 0, 1, 2 } );
+    CHECK( VisitedInWindow( 0xFFFFFE, 0xFFFFFF, 0xFFFFFD, 6 ) == Numbers{ 0xFFFFFE, 0xFFFFFF } );
+    CHECK( VisitedInWindow( 0, 1, 0xFFFFFD, 6 ) == Numbers{ 0, 1 } );
+    CHECK( VisitedInWindow( 3, 0xFFFFFC, 0xFFFFFD, 6 ).empty() );
+
+    // Both ends of the window, but not its middle.
+    CHECK( VisitedInWindow( 1, 0xFFFFFE, 0xFFFFFD, 6 ) == Numbers{ 0xFFFFFD, 0xFFFFFE, 1, 2 } );
 }
 
 TEST_CASE( "SequenceRanges serializes a single number as a flagged min", "[sequenceranges]" )
