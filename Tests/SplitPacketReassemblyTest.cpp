@@ -1,3 +1,4 @@
+#include "MallocProbe.h"
 #include "ReliabilityLayerHarness.h"
 
 #include "RakMemoryOverride.h"
@@ -53,63 +54,6 @@ using namespace ReliabilityLayerHarness;
 
 // Every message these cases send is a chunk of a split message.
 using SplitChunk = WireMessage;
-
-/// Watches rakMalloc_Ex while it is in scope: records the largest allocation, and
-/// optionally fails one chosen size.
-///
-/// SetMalloc_Ex is RakNet's own documented hook, so this drives the real allocator
-/// rather than a test-only seam. It is global and not thread-safe, so every case below
-/// installs it with no RakNet thread running: no Peer at all, and the layer's own
-/// BoundSocket starts none. The one that injects a failure fails an *exact* byte count - a size
-/// nothing else the layer allocates asks for - rather than everything above a threshold.
-class MallocProbe
-{
-public:
-    /// \a failSize, when non-zero, makes an allocation of exactly that many bytes return
-    /// NULL rather than reaching the real allocator. Every other size passes through.
-    explicit MallocProbe( size_t failSize = 0 )
-    {
-        RakAssert( s_previous == nullptr );
-        s_largest = 0;
-        s_failSize = failSize;
-        s_previous = RakNet::GetMalloc_Ex();
-        RakNet::SetMalloc_Ex( &Intercept );
-    }
-
-    ~MallocProbe()
-    {
-        RakNet::SetMalloc_Ex( s_previous );
-        s_previous = nullptr;
-        s_failSize = 0;
-    }
-
-    MallocProbe( const MallocProbe& ) = delete;
-    MallocProbe& operator=( const MallocProbe& ) = delete;
-
-    static size_t Largest() { return s_largest; }
-
-private:
-    static void* Intercept( size_t size, const char* file, unsigned int line )
-    {
-        if( size > s_largest )
-        {
-            s_largest = size;
-        }
-        if( s_failSize != 0 && size == s_failSize )
-        {
-            return nullptr;
-        }
-        return s_previous( size, file, line );
-    }
-
-    static void* ( *s_previous )( size_t, const char*, unsigned int );
-    static size_t s_largest;
-    static size_t s_failSize;
-};
-
-void* ( *MallocProbe::s_previous )( size_t, const char*, unsigned int ) = nullptr;
-size_t MallocProbe::s_largest = 0;
-size_t MallocProbe::s_failSize = 0;
 
 // What a channel at exactly the cap costs: one pointer per chunk.
 constexpr size_t kCapCost = sizeof( InternalPacket* ) * (size_t)MAXIMUM_SPLIT_PACKET_COUNT;

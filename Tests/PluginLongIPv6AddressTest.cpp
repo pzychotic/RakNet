@@ -17,10 +17,10 @@
 #include <vector>
 
 /*
-NatPunchthroughClient and Router2 write an address another System reports into a stack
-buffer: to send to it, and to name it in a debug message. An IPv6 address with no zeros to
-compress is 39 characters, and overran the 32-byte buffers they used. AddressSanitizer
-reports that; without it, the debug messages show the address whole.
+NatPunchthroughClient and Router2 write an address they are to answer or punch to into a
+stack buffer, to send to it and to name it in a debug message. An IPv6 address with no zeros
+to compress is 39 characters, 45 with its port, and must fit. The debug messages show it
+whole; AddressSanitizer reports a buffer too small for it.
 
 Nothing answers at the address, which RFC 3849 reserves for documentation.
 */
@@ -131,7 +131,7 @@ TEST_CASE( "Router2 replies to the longest IPv6 address", "[router2]" )
 
     CHECK( router2.OnReceive( &packet ) == RR_STOP_PROCESSING_AND_DEALLOCATE );
 
-    CHECK( AnyContains( debug.messages, "Got ID_ROUTER_2_REPLY_TO_SENDER_PORT" ) );
+    CHECK( AnyContains( debug.messages, std::string( "Got ID_ROUTER_2_REPLY_TO_SENDER_PORT 65535 on address " ) + kLongAddress + "," ) );
 
     peer->DetachPlugin( &router2 );
 #else

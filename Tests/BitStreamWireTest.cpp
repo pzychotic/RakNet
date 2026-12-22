@@ -1,4 +1,5 @@
 #include "BitStream.h"
+#include "MallocProbe.h"
 #include "RakAssert.h"
 #include "RakMemoryOverride.h"
 #include "StringCompressorScope.h"
@@ -330,6 +331,27 @@ TEST_CASE( "ReadAlignedBytesSafeAlloc refuses a length whose bit count wraps", "
     CHECK_FALSE( bs.ReadAlignedBytesSafeAlloc( &buffer, length, 0xFFFFFFFFu ) );
     CHECK( buffer == nullptr );
     CHECK( length == 0 );
+    rakFree_Ex( buffer, _FILE_AND_LINE_ );
+}
+
+TEMPLATE_TEST_CASE( "ReadAlignedBytesSafeAlloc returns no buffer when memory runs out", "[bitstream]", int, unsigned int )
+{
+    const char payload[10] = {};
+    BitStream bs;
+    bs.WriteAlignedBytesSafe( payload, sizeof( payload ), 200 );
+
+    char* buffer = nullptr;
+    TestType length = 4;
+    bool read;
+    {
+        MallocProbe probe( sizeof( payload ) );
+        read = bs.ReadAlignedBytesSafeAlloc( &buffer, length, 200 );
+    }
+
+    CHECK_FALSE( read );
+    CHECK( buffer == nullptr );
+    CHECK( length == 0 );
+    CHECK( MallocProbe::OutOfMemoryNotices() == 1 );
     rakFree_Ex( buffer, _FILE_AND_LINE_ );
 }
 

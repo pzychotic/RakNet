@@ -533,14 +533,7 @@ bool ReliabilityLayer::HandleSocketReceiveFromConnectedPlayer(
             for( const UnreliableWithAckReceiptNode& node : unreliableWithAckReceiptHistory )
             {
                 if( isInRange( node ) )
-                {
-                    InternalPacket* ackReceipt = AllocateInternalPacket();
-                    AllocInternalPacketData( ackReceipt, 5, false, _FILE_AND_LINE_ );
-                    ackReceipt->dataBitLength = BytesToBits( 5 );
-                    ackReceipt->data[0] = (MessageID)ID_SND_RECEIPT_ACKED;
-                    memcpy( ackReceipt->data + sizeof( MessageID ), &node.sendReceiptSerial, sizeof( uint32_t ) );
-                    outputQueue.push_back( ackReceipt );
-                }
+                    QueueReceipt( ID_SND_RECEIPT_ACKED, node.sendReceiptSerial );
             }
             unreliableWithAckReceiptHistory.erase(
                 std::remove_if( unreliableWithAckReceiptHistory.begin(), unreliableWithAckReceiptHistory.end(), isInRange ),
@@ -593,15 +586,15 @@ bool ReliabilityLayer::HandleSocketReceiveFromConnectedPlayer(
 
                 return false;
             }
-            range.ForEachInWindow( datagramHistoryPopCount, static_cast<uint32_t>( datagramHistory.size() ), [&]( DatagramSequenceNumberType messageNumber ) {
-                congestionManager.OnNAK( timeRead, messageNumber );
+            range.ForEachInWindow( datagramHistoryPopCount, static_cast<uint32_t>( datagramHistory.size() ), [&]( DatagramSequenceNumberType datagramNumber ) {
+                congestionManager.OnNAK( timeRead, datagramNumber );
 
                 // REMOVEME
                 //              printf("%p NAK %i\n", this, dhf.datagramNumber.val);
 
 
                 CCTimeType timeSent;
-                MessageNumberNode* messageNumberNode = GetMessageNumberNodeByDatagramIndex( messageNumber, &timeSent );
+                MessageNumberNode* messageNumberNode = GetMessageNumberNodeByDatagramIndex( datagramNumber, &timeSent );
                 while( messageNumberNode )
                 {
                     // Update timers so resends occur immediately
@@ -1486,13 +1479,7 @@ void ReliabilityLayer::Update( RakNetSocket2* s, SystemAddress& systemAddress, i
         //if( it->nextActionTime < time )
         if( time - it->nextActionTime < ( ( (CCTimeType)-1 ) / 2 ) )
         {
-            InternalPacket* ackReceipt = AllocateInternalPacket();
-            AllocInternalPacketData( ackReceipt, 5, false, _FILE_AND_LINE_ );
-            ackReceipt->dataBitLength = BytesToBits( 5 );
-            ackReceipt->data[0] = (MessageID)ID_SND_RECEIPT_LOSS;
-            memcpy( ackReceipt->data + sizeof( MessageID ), &it->sendReceiptSerial, sizeof( uint32_t ) );
-            outputQueue.push_back( ackReceipt );
-
+            QueueReceipt( ID_SND_RECEIPT_LOSS, it->sendReceiptSerial );
             it = unreliableWithAckReceiptHistory.erase( it );
         }
         else
@@ -1989,12 +1976,7 @@ unsigned ReliabilityLayer::RemovePacketFromResendListAndDeleteOlderReliableSeque
         if( internalPacket->reliability >= RELIABLE_WITH_ACK_RECEIPT &&
             ( internalPacket->splitPacketCount == 0 || internalPacket->splitPacketIndex + 1 == internalPacket->splitPacketCount ) )
         {
-            InternalPacket* ackReceipt = AllocateInternalPacket();
-            AllocInternalPacketData( ackReceipt, 5, false, _FILE_AND_LINE_ );
-            ackReceipt->dataBitLength = BytesToBits( 5 );
-            ackReceipt->data[0] = (MessageID)ID_SND_RECEIPT_ACKED;
-            memcpy( ackReceipt->data + sizeof( MessageID ), &internalPacket->sendReceiptSerial, sizeof( internalPacket->sendReceiptSerial ) );
-            outputQueue.push_back( ackReceipt );
+            QueueReceipt( ID_SND_RECEIPT_ACKED, internalPacket->sendReceiptSerial );
         }
 
         bool isReliable;
@@ -3183,6 +3165,24 @@ void ReliabilityLayer::FreeInternalPacket( InternalPacket* internalPacket, const
 {
     FreeInternalPacketData( internalPacket, file, line );
     delete internalPacket;
+}
+//-------------------------------------------------------------------------------------------------------
+void ReliabilityLayer::QueueReceipt( MessageID receiptId, uint32_t sendReceiptSerial )
+{
+    constexpr unsigned int receiptBytes = sizeof( MessageID ) + sizeof( sendReceiptSerial );
+
+    InternalPacket* receipt = AllocateInternalPacket();
+    AllocInternalPacketData( receipt, receiptBytes, false, _FILE_AND_LINE_ );
+    if( receipt->data == 0 )
+    {
+        notifyOutOfMemory( _FILE_AND_LINE_ );
+        FreeInternalPacket( receipt, _FILE_AND_LINE_ );
+        return;
+    }
+    receipt->dataBitLength = BytesToBits( receiptBytes );
+    receipt->data[0] = receiptId;
+    memcpy( receipt->data + sizeof( MessageID ), &sendReceiptSerial, sizeof( sendReceiptSerial ) );
+    outputQueue.push_back( receipt );
 }
 //-------------------------------------------------------------------------------------------------------
 void ReliabilityLayer::RemoveFromUnreliableLinkedList( InternalPacket* internalPacket )

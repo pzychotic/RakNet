@@ -397,6 +397,12 @@ bool BitStream::ReadAlignedBytesSafeAlloc( char** outByteArray, unsigned int& in
     }
 
     *outByteArray = (char*)rakMalloc_Ex( (size_t)inputLength, _FILE_AND_LINE_ );
+    if( *outByteArray == 0 )
+    {
+        notifyOutOfMemory( _FILE_AND_LINE_ );
+        inputLength = 0;
+        return false;
+    }
     return ReadAlignedBytes( (unsigned char*)*outByteArray, inputLength );
 }
 

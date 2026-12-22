@@ -1,4 +1,5 @@
 #include "ConnectionWaits.h"
+#include "MallocProbe.h"
 #include "PeerScope.h"
 #include "RawSystem.h"
 #include "ReliabilityLayerHarness.h"
@@ -32,6 +33,8 @@ DATAGRAM_MESSAGE_ID_ARRAY_LENGTH + 1 at most.
 - A range that reaches past either end of the history acts on the overlap only.
 - Each ack receipt an ACK covers is delivered once, however many of its ranges cover it, and
   also when the datagram has left the history.
+- A receipt, for an ACK or for a loss, that cannot be allocated is dropped, and the layer
+  carries on.
 */
 
 using namespace RakNet;
@@ -104,6 +107,12 @@ uint64_t BytesResent( LayerUnderTest& layer )
     return statistics.runningTotal[USER_MESSAGE_BYTES_RESENT];
 }
 
+// A receipt as the user receives it: the message id, then the receipt number.
+constexpr int kReceiptBytes = 5;
+
+// Simulated time, well past the retransmission timeout at which an unacked receipt is a loss.
+constexpr CCTimeType kReceiptLossUs = 20000000;
+
 using ReceiptCounts = std::map<uint32_t, int>;
 
 // How often ID_SND_RECEIPT_ACKED arrived for each receipt since the last call.
@@ -113,7 +122,7 @@ ReceiptCounts TakeAckedReceipts( LayerUnderTest& layer )
     unsigned char* data = nullptr;
     while( const BitSize_t bits = layer.Layer().Receive( &data ) )
     {
-        REQUIRE( bits == BytesToBits( 5 ) );
+        REQUIRE( bits == BytesToBits( kReceiptBytes ) );
         CHECK( data[0] == ID_SND_RECEIPT_ACKED );
         uint32_t receipt = 0;
         memcpy( &receipt, data + 1, sizeof( receipt ) );
@@ -237,6 +246,39 @@ TEST_CASE( "Overlapping ranges in one ACK deliver each receipt they cover once",
 
     CHECK( DeliverAck( layer, 0, kTopDatagramNumber ) );
     CHECK( TakeAckedReceipts( layer ) == ReceiptCounts{ { 100, 1 }, { 105, 1 } } );
+}
+
+TEST_CASE( "A receipt that cannot be allocated is dropped, and the next one arrives", "[network]" )
+{
+    LayerUnderTest layer;
+
+    SECTION( "for an unreliable message an ACK covers" )
+    {
+        SendInOwnDatagram( layer, UNRELIABLE_WITH_ACK_RECEIPT, 1, 100 );
+        MallocProbe probe( kReceiptBytes );
+        CHECK( DeliverAck( layer, 0, 0 ) );
+    }
+
+    SECTION( "for a reliable message an ACK covers" )
+    {
+        SendInOwnDatagram( layer, RELIABLE_WITH_ACK_RECEIPT, 1, 100 );
+        MallocProbe probe( kReceiptBytes );
+        CHECK( DeliverAck( layer, 0, 0 ) );
+    }
+
+    SECTION( "for a message that was lost" )
+    {
+        SendInOwnDatagram( layer, UNRELIABLE_WITH_ACK_RECEIPT, 1, 100 );
+        MallocProbe probe( kReceiptBytes );
+        layer.Advance( kReceiptLossUs );
+    }
+
+    CHECK( MallocProbe::OutOfMemoryNotices() == 1 );
+    CHECK( layer.ReceiveBits() == 0 );
+
+    SendInOwnDatagram( layer, UNRELIABLE_WITH_ACK_RECEIPT, 1, 101 );
+    CHECK( DeliverAck( layer, 1, 1 ) );
+    CHECK( TakeAckedReceipts( layer ) == ReceiptCounts{ { 101, 1 } } );
 }
 
 TEST_CASE( "An ACK range past either end of the datagram history acks the overlap only", "[network]" )

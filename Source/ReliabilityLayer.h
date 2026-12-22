@@ -750,6 +750,9 @@ private:
     InternalPacket* AllocateInternalPacket( void );
     /// Free \a internalPacket's data, then the packet itself.
     void FreeInternalPacket( InternalPacket* internalPacket, const char* file, unsigned int line );
+    /// Queue ID_SND_RECEIPT_ACKED or ID_SND_RECEIPT_LOSS for the user. If the receipt can't be
+    /// allocated, notifyOutOfMemory is called and nothing is queued.
+    void QueueReceipt( MessageID receiptId, uint32_t sendReceiptSerial );
 
     SequenceRanges<DatagramSequenceNumberType> acknowlegements;
     SequenceRanges<DatagramSequenceNumberType> NAKs;

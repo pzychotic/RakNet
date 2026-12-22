@@ -257,8 +257,8 @@ PluginReceiveResult Router2::OnReceive( Packet* packet )
             if( debugInterface )
             {
                 char buff2[SystemAddress::STRING_BUFFER_SIZE];
-                sa.ToString( false, buff2 );
-                debugInterface->ShowDiagnostic( RakNet::format( "Got ID_ROUTER_2_REPLY_TO_SENDER_PORT %i on address %s, replying with ID_ROUTER_2_MINI_PUNCH_REPLY at %s:%i\n", sa.GetPort(), buff2, _FILE_AND_LINE_ ).c_str() );
+                packet->systemAddress.ToString( false, buff2 );
+                debugInterface->ShowDiagnostic( RakNet::format( "Got ID_ROUTER_2_REPLY_TO_SENDER_PORT %i on address %s, replying with ID_ROUTER_2_MINI_PUNCH_REPLY at %s:%i\n", packet->systemAddress.GetPort(), buff2, _FILE_AND_LINE_ ).c_str() );
             }
 
             return RR_STOP_PROCESSING_AND_DEALLOCATE;
