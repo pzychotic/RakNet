@@ -85,6 +85,36 @@ inline void WriteDatagramHeader( BitStream& out, DatagramSequenceNumberType data
     out.Write( datagramNumber );
 }
 
+/// An ACK or NAK datagram's one range, as SequenceRanges::Serialize writes it.
+inline void WriteDatagramNumberRange( BitStream& out, DatagramSequenceNumberType first, DatagramSequenceNumberType last )
+{
+    out.AlignWriteToByteBoundary();
+    out.Write( (unsigned short)1 ); // number of ranges
+    const bool single = first == last;
+    out.Write( (unsigned char)( single ? 1 : 0 ) );
+    out.Write( first );
+    if( !single )
+        out.Write( last );
+}
+
+/// An ACK datagram for \a first through \a last, without the B and AS.
+inline void WriteAckDatagram( BitStream& out, DatagramSequenceNumberType first, DatagramSequenceNumberType last )
+{
+    out.Write( true );  // isValid
+    out.Write( true );  // isACK
+    out.Write( false ); // hasBAndAS
+    WriteDatagramNumberRange( out, first, last );
+}
+
+/// A NAK datagram for \a first through \a last.
+inline void WriteNakDatagram( BitStream& out, DatagramSequenceNumberType first, DatagramSequenceNumberType last )
+{
+    out.Write( true );  // isValid
+    out.Write( false ); // isACK
+    out.Write( true );  // isNAK
+    WriteDatagramNumberRange( out, first, last );
+}
+
 inline void WriteWireMessage( BitStream& out, const WireMessage& message )
 {
     out.AlignWriteToByteBoundary();

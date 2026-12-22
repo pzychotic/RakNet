@@ -20,6 +20,11 @@ public:
     {
         T first;
         T last;
+
+        /// Calls \a visit with each number from first to last, which must not be below first.
+        /// last may be the highest number T holds.
+        template<class Visitor>
+        void ForEach( Visitor visit ) const;
     };
 
     /// Adds \a number, extending or joining the runs it touches.
@@ -47,6 +52,18 @@ public:
 private:
     std::vector<Range> ranges;
 };
+
+template<class T>
+template<class Visitor>
+void SequenceRanges<T>::Range::ForEach( Visitor visit ) const
+{
+    for( T number = first;; ++number )
+    {
+        visit( number );
+        if( number == last )
+            return;
+    }
+}
 
 template<class T>
 void SequenceRanges<T>::Insert( T number )

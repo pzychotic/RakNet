@@ -44,6 +44,7 @@ include( Catch )
 # Every test file under Tests/ is here.
 set( RAKNET_TEST_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/AckDelayTest.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/AckNakRangeTest.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/AddressAndGuidFromStringTest.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/AddressStringTest.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/BitStreamCopyTest.cpp

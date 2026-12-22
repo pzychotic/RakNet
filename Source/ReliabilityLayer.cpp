@@ -494,9 +494,6 @@ bool ReliabilityLayer::HandleSocketReceiveFromConnectedPlayer(
     }
     if( dhf.isACK )
     {
-        DatagramSequenceNumberType datagramNumber;
-        // datagramNumber=dhf.datagramNumber;
-
 #ifdef _DEBUG
         if( dhf.hasBAndAS == false )
         {
@@ -519,18 +516,17 @@ bool ReliabilityLayer::HandleSocketReceiveFromConnectedPlayer(
         }
         for( const auto& range : incomingAcks.Ranges() )
         {
-            if( range.first > range.last || ( range.last == (uint24_t)( 0xFFFFFFFF ) ) )
+            if( range.first > range.last )
             {
                 RakAssert( range.first <= range.last );
 
                 for( PluginInterface2* pPlugin : messageHandlerList )
                 {
-                    pPlugin->OnReliabilityLayerNotification( "incomingAcks minIndex > maxIndex or maxIndex is max value", BytesToBits( length ), systemAddress, true );
+                    pPlugin->OnReliabilityLayerNotification( "incomingAcks minIndex>maxIndex", BytesToBits( length ), systemAddress, true );
                 }
                 return false;
             }
-            for( datagramNumber = range.first; datagramNumber >= range.first && datagramNumber <= range.last; datagramNumber++ )
-            {
+            range.ForEach( [&]( DatagramSequenceNumberType datagramNumber ) {
                 for( auto it = unreliableWithAckReceiptHistory.begin();  it != unreliableWithAckReceiptHistory.end(); /**/ )
                 {
                     if( it->datagramNumber == datagramNumber )
@@ -568,12 +564,11 @@ bool ReliabilityLayer::HandleSocketReceiveFromConnectedPlayer(
 
                     RemoveFromDatagramHistory( datagramNumber );
                 }
-            }
+            } );
         }
     }
     else if( dhf.isNAK )
     {
-        DatagramSequenceNumberType messageNumber;
         SequenceRanges<DatagramSequenceNumberType> incomingNAKs;
         if( incomingNAKs.Deserialize( &socketData ) == false )
         {
@@ -597,8 +592,7 @@ bool ReliabilityLayer::HandleSocketReceiveFromConnectedPlayer(
 
                 return false;
             }
-            for( messageNumber = range.first; messageNumber >= range.first && messageNumber <= range.last; messageNumber++ )
-            {
+            range.ForEach( [&]( DatagramSequenceNumberType messageNumber ) {
                 congestionManager.OnNAK( timeRead, messageNumber );
 
                 // REMOVEME
@@ -621,7 +615,7 @@ bool ReliabilityLayer::HandleSocketReceiveFromConnectedPlayer(
 
                     messageNumberNode = messageNumberNode->next;
                 }
-            }
+            } );
         }
     }
     else

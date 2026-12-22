@@ -8,7 +8,7 @@
 
 /*
 The run-length set of datagram sequence numbers that ReliabilityLayer puts in ACK and NAK
-datagrams. RakNet 4.x peers read these bytes, so every expectation here is the exact
+datagrams. RakNet 4.x peers read these bytes, so every serialized expectation is the exact
 encoding: a byte-aligned uint16 count in network order, then per run a byte that is 1 for
 a single number, the first number, and the last only when it differs. uint24_t goes out as
 three little-endian bytes.
@@ -45,7 +45,29 @@ unsigned char* Data( const std::vector<unsigned char>& bytes )
     return const_cast<unsigned char*>( bytes.data() );
 }
 
+std::vector<uint32_t> Visited( uint32_t first, uint32_t last )
+{
+    std::vector<uint32_t> visited;
+    Ranges::Range{ first, last }.ForEach( [&]( uint24_t number ) {
+        // Stops a visit that runs past last from filling memory.
+        REQUIRE( visited.size() < 10 );
+        visited.push_back( number );
+    } );
+    return visited;
+}
+
 } // namespace
+
+TEST_CASE( "SequenceRanges visits exactly the numbers in a range", "[sequenceranges]" )
+{
+    using Numbers = std::vector<uint32_t>;
+
+    CHECK( Visited( 5, 8 ) == Numbers{ 5, 6, 7, 8 } );
+    CHECK( Visited( 0, 0 ) == Numbers{ 0 } );
+    CHECK( Visited( 7, 7 ) == Numbers{ 7 } );
+    CHECK( Visited( 0xFFFFFF, 0xFFFFFF ) == Numbers{ 0xFFFFFF } );
+    CHECK( Visited( 0xFFFFFD, 0xFFFFFF ) == Numbers{ 0xFFFFFD, 0xFFFFFE, 0xFFFFFF } );
+}
 
 TEST_CASE( "SequenceRanges serializes a single number as a flagged min", "[sequenceranges]" )
 {
